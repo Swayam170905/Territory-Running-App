@@ -39,7 +39,7 @@ export default function AuthPage({
         return;
       }
       if (!validatePassword(password)) {
-        setLocalError('Password must be at least 8 characters long.');
+        setLocalError('Password must be at least 10 characters long.');
         return;
       }
       if (password !== confirmPassword) {
@@ -97,6 +97,7 @@ export default function AuthPage({
   };
 
   const isDuplicateAccountError = localError.toLowerCase().includes('already exists');
+  const isServerUnreachable = localError.toLowerCase().includes('unable to reach the server');
 
   return (
     <div className={`auth-page-container ${theme === 'dark' ? 'theme-dark' : 'theme-light'}`}>
@@ -181,6 +182,15 @@ export default function AuthPage({
                     }}
                   >
                     Switch to Sign In →
+                  </button>
+                )}
+                {isServerUnreachable && (
+                  <button
+                    type="button"
+                    className="btn-alert-action"
+                    onClick={() => onSuccess?.()}
+                  >
+                    Continue to Dashboard in Preview Mode →
                   </button>
                 )}
               </div>

@@ -31,10 +31,10 @@ export function validateDisplayName(name) {
 }
 
 /**
- * Validates minimum password criteria (at least 8 characters).
+ * Validates minimum password criteria (at least 10 characters).
  */
 export function validatePassword(password) {
-  return typeof password === 'string' && password.length >= 8;
+  return typeof password === 'string' && password.length >= 10;
 }
 
 /**
@@ -81,11 +81,32 @@ export function clearStoredSession() {
 }
 
 /**
+ * Safe fetch wrapper that translates network unreachable / connection refused errors
+ * into clear, actionable messages instead of raw "Failed to fetch".
+ */
+export async function safeFetch(url, options) {
+  try {
+    return await fetch(url, options);
+  } catch (err) {
+    if (err instanceof TypeError || err?.message === 'Failed to fetch' || (typeof err?.message === 'string' && err.message.includes('fetch'))) {
+      const friendlyError = new Error(
+        `Unable to reach the server at ${apiOrigin}. Please verify the backend is running and reachable.`
+      );
+      friendlyError.code = 'NETWORK_ERROR';
+      friendlyError.status = 0;
+      friendlyError.cause = err;
+      throw friendlyError;
+    }
+    throw err;
+  }
+}
+
+/**
  * Refreshes an active session with the backend using the refresh token.
  */
 export async function refreshSession(refreshToken) {
   if (!refreshToken) throw new Error('No refresh token available');
-  const response = await fetch(`${apiOrigin}/api/auth/refresh`, {
+  const response = await safeFetch(`${apiOrigin}/api/auth/refresh`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ refreshToken }),
@@ -122,7 +143,7 @@ export async function authenticatedFetch(path, options = {}) {
     ...(options.headers || {}),
   };
 
-  let response = await fetch(`${apiOrigin}${path}`, {
+  let response = await safeFetch(`${apiOrigin}${path}`, {
     ...options,
     headers,
   });
@@ -132,7 +153,7 @@ export async function authenticatedFetch(path, options = {}) {
     try {
       session = await refreshSession(session.refreshToken);
       headers.Authorization = `Bearer ${session.accessToken}`;
-      response = await fetch(`${apiOrigin}${path}`, {
+      response = await safeFetch(`${apiOrigin}${path}`, {
         ...options,
         headers,
       });
@@ -162,9 +183,9 @@ export async function registerUser({ email, password, displayName, phone = '' })
   if (!normEmail) throw new Error('Please enter a valid email address.');
   if (!validateDisplayName(displayName)) throw new Error('Full name must be between 2 and 60 characters.');
   if (phone && !validatePhone(phone)) throw new Error('Please enter a valid phone number (e.g. +91 98765 43210).');
-  if (!validatePassword(password)) throw new Error('Password must be at least 8 characters long.');
+  if (!validatePassword(password)) throw new Error('Password must be at least 10 characters long.');
 
-  const response = await fetch(`${apiOrigin}/api/auth/register`, {
+  const response = await safeFetch(`${apiOrigin}/api/auth/register`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -197,7 +218,7 @@ export async function loginUser({ email, password }) {
   if (!normEmail) throw new Error('Please enter a valid email address.');
   if (!password) throw new Error('Please enter your password.');
 
-  const response = await fetch(`${apiOrigin}/api/auth/login`, {
+  const response = await safeFetch(`${apiOrigin}/api/auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email: normEmail, password }),
@@ -220,7 +241,7 @@ export async function loginUser({ email, password }) {
 export async function googleLoginUser(idToken, phone = '') {
   if (!idToken) throw new Error('Google identity token is required.');
 
-  const response = await fetch(`${apiOrigin}/api/auth/google`, {
+  const response = await safeFetch(`${apiOrigin}/api/auth/google`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ idToken }),
@@ -245,7 +266,7 @@ export async function logoutUser() {
   const session = getStoredSession();
   if (session?.refreshToken) {
     try {
-      await fetch(`${apiOrigin}/api/auth/logout`, {
+      await safeFetch(`${apiOrigin}/api/auth/logout`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ refreshToken: session.refreshToken }),
@@ -263,7 +284,7 @@ export async function logoutUser() {
 export async function fetchCurrentUser() {
   const [me, profileData] = await Promise.all([
     authenticatedFetch('/api/me'),
-    authenticatedFetch('/me/profile').catch(() => null),
+    authenticatedFetch('/api/me/profile').catch(() => null),
   ]);
 
   return {

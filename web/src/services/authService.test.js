@@ -11,6 +11,7 @@ import {
   loginUser,
   googleLoginUser,
   logoutUser,
+  fetchCurrentUser,
   authenticatedFetch,
   AUTH_SESSION_KEY,
 } from './authService.js';
@@ -50,7 +51,8 @@ describe('authService', () => {
     });
 
     it('validates minimum password length', () => {
-      expect(validatePassword('12345678')).toBe(true);
+      expect(validatePassword('1234567890')).toBe(true);
+      expect(validatePassword('123456789')).toBe(false);
       expect(validatePassword('short')).toBe(false);
       expect(validatePassword('')).toBe(false);
     });
@@ -200,6 +202,67 @@ describe('authService', () => {
             Authorization: 'Bearer valid-jwt-token',
           }),
         })
+      );
+    });
+
+    it('rejects login with AUTH_FAILED when credentials are invalid', async () => {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+        ok: false,
+        status: 401,
+        json: async () => ({ error: { code: 'AUTH_FAILED', message: 'Invalid email or password.' } }),
+      }));
+
+      await expect(loginUser({
+        email: 'runner@gmail.com',
+        password: 'WrongPassword123',
+      })).rejects.toThrow('Invalid email or password.');
+    });
+
+    it('translates network failure into a friendly actionable error', async () => {
+      vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
+
+      await expect(loginUser({
+        email: 'runner@gmail.com',
+        password: 'ValidPassword123',
+      })).rejects.toThrow(/Unable to reach the server at/i);
+    });
+
+    it('fetchCurrentUser queries both /api/me and /api/me/profile', async () => {
+      saveSession({
+        accessToken: 'valid-jwt-token',
+        refreshToken: 'refresh-jwt-token',
+        user: { id: 'u1' },
+      });
+
+      const fetchMock = vi.fn().mockImplementation(async (url) => {
+        if (url.includes('/api/me/profile')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({ profile: { bio: 'Fast runner' }, regions: [] }),
+          };
+        }
+        if (url.includes('/api/me')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({ id: 'u1', email: 'runner@gmail.com', displayName: 'Runner One' }),
+          };
+        }
+        return { ok: false, status: 404, json: async () => ({}) };
+      });
+      vi.stubGlobal('fetch', fetchMock);
+
+      const data = await fetchCurrentUser();
+      expect(data.user.id).toBe('u1');
+      expect(data.profile.bio).toBe('Fast runner');
+      expect(fetchMock).toHaveBeenCalledWith(
+        expect.stringContaining('/api/me'),
+        expect.any(Object)
+      );
+      expect(fetchMock).toHaveBeenCalledWith(
+        expect.stringContaining('/api/me/profile'),
+        expect.any(Object)
       );
     });
   });
