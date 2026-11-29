@@ -535,3 +535,11 @@ p { margin: 0 0 var(--sp-4); color: var(--text-2); }
 .recap-stats dt { color: var(--text-3); font: 600 var(--fs-caption)/var(--lh-caption) var(--font-body); }
 .recap-stats dd { margin: 0; font: 700 var(--fs-title)/1.15 var(--font-heading); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .home-recap { margin-top: var(--sp-2); }
+
+/* Notification settings: quiet hours sit side by side and stay usable at 360 px. */
+.quiet-hours-row { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3); }
+.quiet-hours-row input { width: 100%; min-height: 48px; }
+.utc-offset-label select { width: 100%; min-height: 48px; }
+/* Runner names open their profile; the whole name line is a 44 px target. */
+.person-link { color: inherit; text-decoration: none; display: inline-flex; align-items: center; min-height: 44px; }
+.person-link:active { opacity: .7; }

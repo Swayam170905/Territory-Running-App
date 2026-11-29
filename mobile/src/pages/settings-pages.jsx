@@ -83,7 +83,7 @@ export function SettingsPage() {
       <ListRow to="/verify" label="Email verification" value={state.user.emailVerified ? 'Verified' : 'Needed'}/>
     </Section><Section title="Privacy & data">
       <ListRow to="/you/privacy" label="Privacy" value="Visibility and location"/>
-      <ListRow to="/notifications" label="Notifications" value="Push and in-app"/>
+      <ListRow to="/settings/notifications" label="Notifications" value="What you hear about"/>
       <ListRow to="/settings/export" label="Export my data"/>
     </Section></nav>
     <RunSettings/>

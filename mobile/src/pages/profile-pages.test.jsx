@@ -60,8 +60,13 @@ it('PRIV-01 privacy saves all choices including unchecked route sharing',async()
   expect(auth.api.request).toHaveBeenCalledWith('/api/me/privacy',{method:'PATCH',body:{profileVisibility:'FOLLOWERS',appearOnLeaderboards:true,shareRouteShapes:false}});
 });
 it('PRIV-02 withdrawal keeps saved data and offers upload or a second explicit discard tap',async()=>{
-  const {auth,user}=setup(PrivacyPage,async url=>url.includes('consents')?notices():{privacy:{profileVisibility:'PRIVATE',appearOnLeaderboards:false,shareRouteShapes:false}}, {pendingCount:vi.fn(async()=>2)});
+  const accepted=()=>{const n=notices();n.consents=n.consents.map(c=>({...c,accepted:true,requiresAcceptance:false}));return n;};
+  const {auth,user}=setup(PrivacyPage,async url=>url.includes('consents')?accepted():{privacy:{profileVisibility:'PRIVATE',appearOnLeaderboards:false,shareRouteShapes:false}}, {pendingCount:vi.fn(async()=>2)});
   await user.click(await screen.findByRole('button',{name:'Withdraw location consent'}));
+  expect(auth.pending.stopRecording).not.toHaveBeenCalled();
+  await user.click(screen.getByRole('button',{name:'Keep recording allowed'}));expect(screen.queryByRole('dialog')).toBeNull();expect(auth.pending.stopRecording).not.toHaveBeenCalled();
+  await user.click(screen.getByRole('button',{name:'Withdraw location consent'}));
+  await user.click(screen.getByRole('button',{name:'Withdraw consent'}));
   expect(auth.pending.stopRecording).toHaveBeenCalledWith('me','consent-withdrawn');await screen.findByText(/Choose whether to upload/);
   expect(auth.pending.discard).not.toHaveBeenCalled();await user.click(screen.getByRole('button',{name:'Discard saved points…'}));expect(auth.pending.discard).not.toHaveBeenCalled();
   await user.click(screen.getByRole('button',{name:'Yes, discard saved points'}));expect(auth.pending.discard).toHaveBeenCalledWith('me','DISCARD_UNSENT_DATA');
@@ -108,4 +113,10 @@ it('profile shows real lifetime totals and a retryable error when they fail',asy
 it('privacy page links to the home-area screen and shows its state',async()=>{
   setup(PrivacyPage,async url=>url.includes('consents')?notices():{privacy:{profileVisibility:'PRIVATE',appearOnLeaderboards:false,shareRouteShapes:false,homeSet:true,hideRadiusM:1000}});
   const link=await screen.findByRole('link',{name:/Hide my home area/});expect(link).toHaveAttribute('href','/you/privacy/home');expect(link).toHaveTextContent('On, 1 km');
+});
+
+it('PRIV-05 withdrawal is offered only while location consent is on',async()=>{
+  setup(PrivacyPage,async url=>url.includes('consents')?notices():{privacy:{profileVisibility:'PRIVATE',appearOnLeaderboards:false,shareRouteShapes:false}});
+  expect(await screen.findByText(/Location consent is off/)).toBeVisible();
+  expect(screen.queryByRole('button',{name:'Withdraw location consent'})).toBeNull();
 });

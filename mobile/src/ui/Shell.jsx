@@ -13,8 +13,11 @@ export const TABS = [
 ];
 const TITLES = { '/': 'Territory Run', '/welcome': 'Territory Run', '/home': 'Territory Run', '/workout': 'Workout', '/community': 'Community', '/run': 'Run', '/map': 'Territory map', '/notifications': 'Notifications', '/run/history': 'Run history', '/recap': 'Recap', '/goals': 'Goals', '/you/gear': 'Gear', '/run/summary': 'Run summary', '/you': 'You', '/you/privacy': 'Privacy', '/you/consent': 'Consent',
   '/settings': 'Settings', '/settings/methods': 'Sign-in methods', '/settings/sessions': 'Active sessions',
-  '/settings/password': 'Password', '/settings/export': 'Export data', '/settings/delete': 'Delete account',
+  '/settings/password': 'Password', '/settings/export': 'Export data', '/settings/delete': 'Delete account', '/settings/notifications': 'Notifications',
+  '/stats': 'Stats', '/community/requests': 'Follow requests', '/you/privacy/blocked': 'Blocked runners', '/you/privacy/home': 'Home area',
   '/login': 'Log in', '/signup': 'Create account', '/forgot': 'Password help', '/reset': 'Reset password', '/verify': 'Email verification' };
+// Signed-in back never returns to an auth screen (it would redirect to Home and loop).
+const AUTH_PATHS = new Set(['/', '/welcome', '/login', '/signup', '/forgot', '/reset', '/verify']);
 const CACHEABLE = new Set(['/home', '/workout', '/community', '/you', '/you/privacy', '/you/consent', '/settings', '/settings/methods', '/settings/sessions', '/settings/export']);
 
 export function Shell({ user, children, renderRoutes, footer, showFooter = true, nativeBack = watchBack, exit = exitApp }) {
@@ -40,7 +43,7 @@ export function Shell({ user, children, renderRoutes, footer, showFooter = true,
     const previous = history.current.at(-2);
     // Tabs are roots. After logout/deep links the old account's history must
     // never cause a Protected -> login redirect loop.
-    if (previous && (!identity || ['/home', '/workout', '/community', '/run', '/you', '/settings'].some(prefix => previous.pathname.startsWith(prefix)))) navigate(-1);
+    if (previous && (!identity || !AUTH_PATHS.has(previous.pathname))) navigate(-1);
     else navigate(parentRoute(location.pathname), { replace: true, state: { direction: 'back' } });
   };
   useEffect(() => {
@@ -54,7 +57,9 @@ export function Shell({ user, children, renderRoutes, footer, showFooter = true,
     heading?.setAttribute('tabindex', '-1'); heading?.focus({ preventScroll: true });
   }, [location.key, location.pathname]);
   const direction = type === 'POP' || location.state?.direction === 'back' ? 'back' : location.state?.tab ? 'tab' : 'forward';
-  return <Screen title={TITLES[location.pathname] || 'Territory Run'} onBack={!root ? () => backRef.current() : undefined}
+  const title = TITLES[location.pathname] || (location.pathname.startsWith('/runners/') ? 'Runner' : location.pathname.startsWith('/challenges/') ? 'Challenge'
+    : location.pathname.startsWith('/run/history/') ? 'Run detail' : 'Territory Run');
+  return <Screen title={title} onBack={!root ? () => backRef.current() : undefined}
     className={location.pathname === '/' || location.pathname === '/welcome' ? 'shell-welcome' : ''} scrollRef={scroll}
     onScroll={event => positions.current.set(location.pathname, event.currentTarget.scrollTop)}
     bottom={identity ? <TabBar tabs={TABS.map(tab => tab.to === '/home' && unread > 0 ? { ...tab, badge: unread } : tab)} active={activeTab} onSelect={(event, tab) => { event.preventDefault(); if (tab.to !== location.pathname) navigate(tab.to, { state: { tab: true } }); }}/>:null}>

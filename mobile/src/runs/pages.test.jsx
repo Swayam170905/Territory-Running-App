@@ -99,3 +99,25 @@ it('SOCIAL-02 summary offers an optional Edit run row that never replaces Done, 
  await f.user.click(screen.getByRole('link',{name:'View run detail'}));
  expect(await screen.findByText('3 kudos from runners who follow you.')).toBeVisible();expect(screen.getByRole('button',{name:/Comments/})).toBeVisible();
 });
+
+it('run detail discard failure is shown inside the dialog, and the dialog closes with every path',async()=>{
+ const {ApiError}=await import('../auth/errors.js');
+ const run={id:'one',distanceM:111,durationS:60,startedAt:'2026-11-13T00:00:00Z',status:'FLAGGED',routeSegments:[]};
+ const f=setup(<RunDetailPage/>,{},async(path,opts)=>{if(opts?.method==='DELETE')throw new ApiError('RUN_CLAIMED','Runs that claimed territory cannot be discarded.',409);if(path.includes('/claim'))return {summary:null};if(path.includes('run-splits'))return {splits:[]};return {run};},'/run/history/one');
+ await f.user.click(await screen.findByRole('button',{name:'Discard this run…'}));
+ await f.user.click(screen.getByRole('button',{name:'Yes, discard run'}));
+ const dialog=await screen.findByRole('dialog',{name:'Discard this run?'});
+ expect(dialog).toHaveTextContent('cannot be discarded');
+ await f.user.click(screen.getByRole('button',{name:'Keep run'}));expect(screen.queryByRole('dialog')).toBeNull();
+ await f.user.click(screen.getByRole('button',{name:'Discard this run…'}));await f.user.click(screen.getByRole('button',{name:'Close'}));expect(screen.queryByRole('dialog')).toBeNull();
+ await f.user.click(screen.getByRole('button',{name:'Discard this run…'}));await f.user.keyboard('{Escape}');expect(screen.queryByRole('dialog')).toBeNull();
+ await f.user.click(screen.getByRole('button',{name:'Discard this run…'}));fireEvent.click(document.querySelector('.ui-scrim'));expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+it('a failed finish shows its error inside the confirm dialog instead of behind it',async()=>{
+ const f=setup(<RunPage/>,{state:'ACTIVE',reboot:true});
+ f.recorder.finish.mockImplementation(async()=>{f.emit({error:'Couldn’t save the run. Try again.'});throw new Error('x');});
+ await f.user.click(screen.getByRole('button',{name:'Finish saved run'}));
+ await f.user.click(screen.getByRole('button',{name:'Yes, finish run'}));
+ expect(await screen.findByRole('dialog',{name:'Finish this run?'})).toHaveTextContent('Couldn’t save the run');
+});

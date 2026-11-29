@@ -2,7 +2,7 @@ import { ApiError } from '../auth/errors.js';
 import { recordingDecision } from '../profile/consent-controls.js';
 import { readRunPrefs } from './prefs.js';
 import { isGoneStatus, runErrorText } from './format.js';
-import { maybeShowPermissionExplainer } from '../notifications/service.js';
+import { noteRunFinished } from '../notifications/service.js';
 
 export function createRecordingController({api,native,getAuth,now=()=>Date.now(),random=Math.random,getPrefs=readRunPrefs,keepCopy=null}) {
   const debugBuild=typeof __RUN_DEBUG__!=='undefined'&&__RUN_DEBUG__;
@@ -124,7 +124,7 @@ export function createRecordingController({api,native,getAuth,now=()=>Date.now()
       set({error:runErrorText(error)||error.message});throw error;
     }finally{set({busy:false});}
   }
-  async function finish(){const result=await perform('finish');flush({force:true}).catch(()=>{});maybeShowPermissionExplainer().catch(()=>{});return result;}
+  async function finish(){const result=await perform('finish');flush({force:true}).catch(()=>{});try{noteRunFinished();}catch{/* explainer is optional */}return result;}
   async function discard(){const result=await perform('discard');flush({force:true}).catch(()=>{});return result;}
   const source={
     resume(id){if(owner!==id){readyOwner(id).catch(()=>{});return;}allowedUpload=true;flush().catch(()=>{});},

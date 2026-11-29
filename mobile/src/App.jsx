@@ -12,7 +12,8 @@ import { Shell } from './ui/Shell.jsx';
 const PendingNotice = lazy(() => import('./ui/PendingNotice.jsx').then(m => ({ default: m.PendingNotice })));
 const FirstRunIntro = lazy(() => import('./ui/FirstRunIntro.jsx').then(m => ({ default: m.FirstRunIntro })));
 import { firstScreenReady } from './platform/splash.js';
-const PushPermissionExplainer = lazy(() => import('./notifications/PermissionExplainer.jsx').then(m => ({ default: m.PushPermissionExplainer })));
+import { isPushAvailable } from './notifications/push.js';
+const PushPermissionExplainerHost = lazy(() => import('./notifications/PermissionExplainer.jsx').then(m => ({ default: m.PushPermissionExplainerHost })));
 const StatsPage=lazy(()=>import('./stats/pages.jsx').then(m=>({default:m.StatsPage})));
 const GearPage=lazy(()=>import('./gear/pages.jsx').then(m=>({default:m.GearPage})));
 const GoalsPage=lazy(()=>import('./goals/pages.jsx').then(m=>({default:m.GoalsPage})));
@@ -130,9 +131,7 @@ function AppContent({ downloadUrl, nativeWatch = watchNativeAuth }) {
             {state.status === 'signedOut' && state.message && <Notice>{state.message}</Notice>}
             {location.pathname !== '/' && location.pathname !== '/welcome' && <Suspense fallback={null}><PendingNotice/></Suspense>}
             {location.pathname === '/home' && <Suspense fallback={null}><FirstRunIntro/></Suspense>}
-            {state.status === 'authenticated' && <Suspense fallback={null}><PushPermissionExplainer onClose={() => {}} /></Suspense>}
-
-
+            {state.status === 'authenticated' && isPushAvailable() && <Suspense fallback={null}><PushPermissionExplainerHost/></Suspense>}
           </>}
   </Shell></UnreadProvider>;
 }

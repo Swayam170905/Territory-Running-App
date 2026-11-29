@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router';
 import { useAuth } from '../auth/context.jsx';
 import { Avatar, Button, Card, Chip, Dialog, Segmented, EmptyState, ErrorState, Icon, Section, Skeleton, StatGrid, StatTile, TextField, useToast } from '../ui/index.jsx';
 import { distanceLabel } from '../runs/format.js';
@@ -25,7 +26,7 @@ const errText = error => error?.message || 'That didn’t go through. Check your
 export function Person({ person, children, sub, mine = false }) {
   return <li className={`person-row${mine ? ' is-me' : ''}`} aria-current={mine ? 'true' : undefined}>
     <Avatar id={person.avatarId || 0} color={person.avatarColor} size={40}/>
-    <div className="person-name"><strong dir="auto">{person.displayName}</strong>{sub && <span className="small">{sub}</span>}</div>
+    <div className="person-name">{person.id && !mine && !person.isMe ? <Link className="person-link" to={`/runners/${person.id}`}><strong dir="auto">{person.displayName}</strong></Link> : <strong dir="auto">{person.displayName}</strong>}{sub && <span className="small">{sub}</span>}</div>
     {children}
   </li>;
 }

@@ -13,6 +13,11 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         RecorderRegistration.register(this);
         super.onCreate(savedInstanceState);
+        // Without google-services.json Firebase is never initialised and the stock push plugin's register()
+        // crashes the app. Replace it (same JS name) with a stub that resolves or rejects safely.
+        if (!PushUnavailablePlugin.isConfigured(this)) {
+            getBridge().registerPlugin(PushUnavailablePlugin.class);
+        }
         // One inset owner: Capacitor SystemBars passes safe areas to CSS and
         // resizes for the IME. EdgeToEdge also opts older Android versions in.
         // AndroidX's automatic style adds a scrim on API 26-28. Request

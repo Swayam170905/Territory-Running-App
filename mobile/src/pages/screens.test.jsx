@@ -321,7 +321,7 @@ it('settings groups account, privacy & data, and keeps delete last in its own da
   const titles = screen.getAllByRole('heading', { level: 2 }).map(h => h.textContent);
   expect(titles).toEqual(['Account', 'Privacy & data', 'Recording', 'Appearance', 'Danger zone']);
   expect(screen.getByRole('link', { name: /Delete account/ })).toHaveAttribute('href', '/settings/delete');
-  expect(screen.getByRole('link', { name: /Notifications/ })).toHaveAttribute('href', '/notifications');
+  expect(screen.getByRole('link', { name: /Notifications/ })).toHaveAttribute('href', '/settings/notifications');
 });
 
 it('UI-04 settings Theme defaults to System and applies Light and Dark instantly, stored locally', async () => {

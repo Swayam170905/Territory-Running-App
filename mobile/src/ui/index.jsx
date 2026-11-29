@@ -101,7 +101,9 @@ function Modal({ title, children, onClose, sheet = false }) {
   useEffect(() => {
     const previous = document.activeElement, close = () => closeRef.current();
     overlays.push(close);
-    const app = document.querySelector('.app-shell'), wasInert = app?.inert;
+    // The app behind is inert while ANY overlay is open. Recomputed from the stack on close, so overlays
+    // that close out of order (both unmounting in one commit) can never leave the app untappable.
+    const app = document.querySelector('.app-shell');
     if (app) app.inert = true;
     const controls = () => [...panel.current.querySelectorAll('button:not(:disabled), a[href], input:not(:disabled), select, textarea, [tabindex="0"]')];
     (panel.current.querySelector('[data-autofocus]') || controls()[0] || panel.current).focus();
@@ -116,7 +118,11 @@ function Modal({ title, children, onClose, sheet = false }) {
       }
     }
     document.addEventListener('keydown', keydown);
-    return () => { overlays.splice(overlays.indexOf(close), 1); document.removeEventListener('keydown', keydown); if (app) app.inert = wasInert || false; previous?.focus?.(); };
+    return () => {
+      overlays.splice(overlays.indexOf(close), 1); document.removeEventListener('keydown', keydown);
+      const shell = document.querySelector('.app-shell'); if (shell) shell.inert = overlays.length > 0;
+      if (!overlays.length || previous?.isConnected) previous?.focus?.();
+    };
   }, []);
   // Drag-to-dismiss on the grabber: only transform changes while dragging; release past 96 px closes.
   const drag = useRef(null);

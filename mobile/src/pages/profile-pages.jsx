@@ -124,10 +124,11 @@ function PrivacyForm({initial,save}) {
 export function PrivacyPage() {
   const {auth}=useAuth(),load=useCallback(async()=>{const [privacy,consents]=await Promise.all([auth.api.request('/api/me/privacy'),auth.api.request('/api/me/consents')]);return {...privacy,...consents};},[auth]);
   const data=useResource(load);
-  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[withdrawn,setWithdrawn]=useState(false),[confirmDiscard,setConfirmDiscard]=useState(false),[remaining,setRemaining]=useState(0);
+  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[withdrawn,setWithdrawn]=useState(false),[confirmDiscard,setConfirmDiscard]=useState(false),[remaining,setRemaining]=useState(0),[confirmWithdraw,setConfirmWithdraw]=useState(false);
   const controls=createConsentControls(auth);
+  const locationOn=data.value?.consents?.some(row=>row.type==='LOCATION'&&row.accepted);
   async function withdraw() {
-    setBusy(true);setError('');
+    if(busy)return;setConfirmWithdraw(false);setBusy(true);setError('');
     try {await controls.withdraw(data.value.consents.find(row=>row.type==='LOCATION'));setRemaining(await auth.pendingCount());setWithdrawn(true);await data.reload();}
     catch(failure){setWithdrawn(true);setError(`Recording is stopped on this phone. Withdrawal was not saved: ${friendlyMessage(failure)} Retry when connected.`);setRemaining(await auth.pendingCount());}
     finally{setBusy(false);}
@@ -141,8 +142,10 @@ export function PrivacyPage() {
     <Section title="Home area"><ListRow to="/you/privacy/home" label="Hide my home area" value={data.value.privacy.homeSet?`On, ${data.value.privacy.hideRadiusM>=1000?data.value.privacy.hideRadiusM/1000+' km':data.value.privacy.hideRadiusM+' m'}`:'Off'}/></Section>
     <Section title="Blocked runners"><ListRow to="/you/privacy/blocked" label="Blocked runners" value="Manage"/></Section>
     <Section title="Location consent"><ListRow to="/you/consent" label="Consent and history"/></Section>
-    <p className="small">Withdrawing stops recording on this phone straight away. Other devices check the server before sending new points.</p>
-    <Button variant="secondary" block disabled={busy} onClick={withdraw}>{busy?'Withdrawing…':'Withdraw location consent'}</Button>
+    {locationOn?<><p className="small">Withdrawing stops recording on this phone straight away. Other devices check the server before sending new points.</p>
+    <Button variant="secondary" block disabled={busy} onClick={()=>setConfirmWithdraw(true)}>{busy?'Withdrawing…':'Withdraw location consent'}</Button></>
+      :!withdrawn&&<p className="small">Location consent is off, so this account cannot record runs. Review it in Consent and history to start recording again.</p>}
+    {confirmWithdraw&&<Dialog title="Withdraw location consent?" onClose={()=>setConfirmWithdraw(false)}><p>Recording stops on this phone straight away, including a run in progress. You can give consent again later from Consent and history.</p><Button variant="destructive" block onClick={withdraw}>Withdraw consent</Button><Button variant="secondary" block data-autofocus onClick={()=>setConfirmWithdraw(false)}>Keep recording allowed</Button></Dialog>}
   </>}{withdrawn&&<InlineNotice>Recording is stopped. {remaining?'Choose whether to upload the earlier points or discard them.':'There is no unsent data on this phone.'}</InlineNotice>}
     {withdrawn&&remaining>0&&<div className="stack"><Button variant="secondary" disabled={busy} onClick={()=>saved('upload')}>Upload earlier points</Button><Button variant="destructive" disabled={busy} onClick={()=>setConfirmDiscard(true)}>Discard saved points…</Button>
       {confirmDiscard&&<Dialog title="Discard saved points?" onClose={()=>setConfirmDiscard(false)}><p>This permanently erases the saved points. They cannot be recovered.</p><Button variant="destructive" disabled={busy} onClick={()=>saved('discard')}>Yes, discard saved points</Button><Button variant="secondary" onClick={()=>setConfirmDiscard(false)}>Keep encrypted points</Button></Dialog>}</div>}

@@ -206,3 +206,12 @@ it('team feed loads more with the cursor', async () => {
   expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
   expect(request).toHaveBeenCalledWith('/api/teams/me/activity?limit=10&cursor=abc');
 });
+
+it('runner names in community lists open the runner profile; your own row does not', async () => {
+  const { Person } = await import('./community-pages.jsx');
+  const { render: r, screen: s } = await import('@testing-library/react');
+  const { MemoryRouter: M } = await import('react-router');
+  r(<M><ul><Person person={{ id: '00000000-0000-4000-8000-000000000001', displayName: 'Trail Friend' }}/><Person person={{ id: 'me', displayName: 'Me', isMe: true }} mine/></ul></M>);
+  expect(s.getByRole('link', { name: 'Trail Friend' })).toHaveAttribute('href', '/runners/00000000-0000-4000-8000-000000000001');
+  expect(s.queryByRole('link', { name: 'Me' })).toBeNull();
+});

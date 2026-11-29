@@ -1,5 +1,7 @@
 .app-shell > main:has(.map-page) { padding: 0; overflow: hidden; }
-.map-page { position: absolute; inset: 0; overflow: hidden; background: var(--bg); }
+/* isolation: Leaflet panes and controls use z-index 200-1000. Without a stacking context they paint above
+   sheets, dialogs and toasts (fixed, z-index 50-60), so the hex sheet would open under the map. */
+.map-page { position: absolute; inset: 0; overflow: hidden; background: var(--bg); isolation: isolate; }
 .map-canvas { position: absolute; inset: 0; background: var(--map-bg); }
 .map-canvas .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.8) contrast(.9) saturate(.6); }
 .map-canvas .leaflet-container, .map-canvas { font-family: var(--font-body); }
@@ -37,3 +39,6 @@
 .route-map .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.8) contrast(.9) saturate(.6); }
 .route-map .leaflet-control-attribution { background: var(--map-attribution-bg); color: var(--text-2); font-size: 12px; }
 :root[data-theme="light"] .map-canvas .leaflet-tile-pane, :root[data-theme="light"] .route-map .leaflet-tile-pane { filter: none; }
+
+/* Same containment for the route preview on run detail and summary, which share the screen with dialogs. */
+.route-map { isolation: isolate; }

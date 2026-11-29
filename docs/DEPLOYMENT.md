@@ -139,7 +139,13 @@ Never commit the APK or keystore. Use the same keystore for every release.
 Built and **off by default**. Without the steps below the API logs one line at startup
 (`Push notifications are off: FCM credentials are not configured.`), sends nothing, and the app and APK build
 and run normally (the Settings > Notifications screen then says push is not available in this build; in-app
-notifications keep working). Owner steps, in order:
+notifications keep working). The app decides at build time: `vite.config.js` sets `__PUSH_CONFIGURED__` only when
+`mobile/android/app/google-services.json` exists (`npm run apk:debug` prints which), and without it the app hides the
+push explainer, the push switch and quiet hours, and never calls `PushNotifications.register()`. As a native backstop,
+`MainActivity` replaces the stock push plugin with `PushUnavailablePlugin` (same JS name, rejects `register()` with
+`UNAVAILABLE`) whenever the build has no Firebase config, because the stock plugin's register() crashes the app then.
+The explainer appears once, after the first finished run, only while Android would still prompt; "Not now" and close
+keep it away for 180 days. Owner steps, in order:
 1. Firebase console: create a project; add an Android app with package `com.territoryrunning.app` (add the release SHA-1 and the debug SHA-1 you test with).
 2. Download `google-services.json` into `mobile/android/app/` (gitignored; never commit it). The Gradle build applies the Google services plugin only when this file exists, so rebuild the APK after adding it (`npm run build && npx cap sync android` in `mobile/`, then Gradle).
 3. Project settings > Service accounts > generate a new private key (JSON). The account needs the *Firebase Cloud Messaging API (V1)* permission (the default Firebase admin SDK account has it).

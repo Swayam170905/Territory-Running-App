@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useAuth } from '../auth/context.jsx';
-import { Button, EmptyState, ErrorState, InlineNotice, Section, Skeleton, Switch, Segmented } from '../ui/index.jsx';
+import { friendlyMessage } from '../auth/errors.js';
+import { Button, ErrorState, InlineNotice, Section, Skeleton, Switch } from '../ui/index.jsx';
 import { useResource } from '../pages/use-resource.js';
+import { isPushAvailable } from './push.js';
 
 const NOTIFICATION_TYPES = [
   { key: 'kudos', label: 'Kudos', description: 'When someone gives kudos to your run' },
@@ -37,42 +39,34 @@ function formatMin(m) {
   return `${sign}${String(h).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
 }
 
-export function NotificationSettingsPage() {
+const toMinutes = value => { const [h, m] = String(value || '').split(':').map(Number); return Number.isInteger(h) && Number.isInteger(m) ? h * 60 + m : null; };
+const toClock = m => m == null ? '' : `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+const offsetLabel = m => UTC_OFFSETS.find(o => o.value === m)?.label || `UTC${m >= 0 ? '+' : '−'}${formatMin(Math.abs(m))}`;
+
+export function NotificationSettingsPage({ pushAvailable = isPushAvailable() }) {
   const { auth } = useAuth();
   const load = useCallback(() => auth.api.request('/api/me/notification-preferences'), [auth]);
   const data = useResource(load);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const [pushAvailable, setPushAvailable] = useState(null);
-
-  useEffect(() => {
-    if (data.phase === 'ready') {
-      // Check if push is available by trying to register a dummy token
-      // The actual check is done via the push notifications plugin
-      import('@capacitor/push-notifications').then(() => setPushAvailable(true)).catch(() => setPushAvailable(false));
-    }
-  }, [data.phase]);
+  // Quiet hours need both ends; keep a local draft until both are chosen (the server rejects half a window).
+  const [draft, setDraft] = useState(null);
+  const busy = useRef(false);
 
   const update = useCallback(async (patch) => {
-    setSaving(true); setError('');
+    if (busy.current) return false;
+    busy.current = true; setSaving(true); setError('');
     try {
-      const r = await auth.api.request('/api/me/notification-preferences', {
-        method: 'PATCH',
-        body: patch,
-      });
+      const r = await auth.api.request('/api/me/notification-preferences', { method: 'PATCH', body: patch });
       data.setValue(r);
+      return true;
     } catch (e) {
-      setError(e?.message || 'Could not save preferences. Try again.');
-      data.reload();
+      setError(friendlyMessage(e) || 'Couldn’t save your notification settings. Try again.');
+      return false;
     } finally {
-      setSaving(false);
+      busy.current = false; setSaving(false);
     }
   }, [auth, data]);
-
-  const updateQuietHours = useCallback((start, end) => {
-    if ((start === null) !== (end === null)) return;
-    update({ quietStartMin: start, quietEndMin: end });
-  }, [update]);
 
   if (data.phase === 'loading') {
     return <section><h1>Notifications</h1><Skeleton shape="card" label="Loading notification settings…"/></section>;
@@ -82,32 +76,31 @@ export function NotificationSettingsPage() {
   }
 
   const prefs = data.value;
+  const start = draft ? draft.start : prefs.quietStartMin, end = draft ? draft.end : prefs.quietEndMin;
+  function changeQuiet(which, value) {
+    const minutes = toMinutes(value), next = { start, end, [which]: minutes };
+    if (next.start == null && next.end == null) { setDraft(null); update({ quietStartMin: null, quietEndMin: null }); return; }
+    if (next.start == null || next.end == null) { setDraft(next); return; }
+    if (next.start === next.end) { setDraft(next); setError('Quiet hours need a different start and end time.'); return; }
+    setDraft(next);
+    update({ quietStartMin: next.start, quietEndMin: next.end }).then(ok => { if (ok) setDraft(null); });
+  }
 
   return (
     <section className="notification-settings-page">
       <h1>Notifications</h1>
 
-      {pushAvailable === false && (
-        <InlineNotice>
-          Push notifications are not available in this build. In-app notifications still work.
-        </InlineNotice>
-      )}
-
-      <Section title="Push notifications">
+      {pushAvailable ? <Section title="Push notifications">
         <Switch
-          label={pushAvailable ? 'Allow push notifications' : 'Push not available'}
+          label="Allow push notifications"
           checked={prefs.pushEnabled === true}
           onChange={(e) => update({ pushEnabled: e.target.checked })}
-          disabled={!pushAvailable || saving}
+          disabled={saving}
         />
-        <p className="small">
-          {pushAvailable
-            ? 'Receive notifications even when the app is closed. You can change this in system settings too.'
-            : 'This build was not configured with Firebase. In-app notifications still arrive while the app is open.'}
-        </p>
-      </Section>
+        <p className="small">Get notified even when the app is closed. Your phone’s settings can also turn these off.</p>
+      </Section> : <InlineNotice>Push notifications aren’t available in this version of the app. You’ll still see every notification inside the app.</InlineNotice>}
 
-      <Section title="Notification types">
+      <Section title="What to notify me about">
         {NOTIFICATION_TYPES.map(({ key, label, description }) => (
           <div key={key}>
             <Switch
@@ -121,67 +114,42 @@ export function NotificationSettingsPage() {
         ))}
       </Section>
 
-      <Section title="Quiet hours">
-        <p className="small">No push notifications will be sent during this window. In-app notifications are still delivered.</p>
+      {pushAvailable && <Section title="Quiet hours">
+        <p className="small">No push notifications during this window. You still see them in the app.</p>
         <div className="quiet-hours-row">
           <label>
             <span className="label">From</span>
-            <input
-              type="time"
-              value={prefs.quietStartMin != null ? formatMin(prefs.quietStartMin).slice(0, 5) : ''}
-              onChange={(e) => {
-                const [h, m] = e.target.value.split(':').map(Number);
-                if (Number.isFinite(h) && Number.isFinite(m)) {
-                  updateQuietHours(h * 60 + m, prefs.quietEndMin);
-                }
-              }}
-              onBlur={(e) => {
-                if (!e.target.value && prefs.quietStartMin != null) {
-                  updateQuietHours(null, null);
-                }
-              }}
-            />
+            <input type="time" aria-label="Quiet hours start" value={toClock(start)} disabled={saving} onChange={(e) => changeQuiet('start', e.target.value)}/>
           </label>
           <label>
             <span className="label">To</span>
-            <input
-              type="time"
-              value={prefs.quietEndMin != null ? formatMin(prefs.quietEndMin).slice(0, 5) : ''}
-              onChange={(e) => {
-                const [h, m] = e.target.value.split(':').map(Number);
-                if (Number.isFinite(h) && Number.isFinite(m)) {
-                  updateQuietHours(prefs.quietStartMin, h * 60 + m);
-                }
-              }}
-              onBlur={(e) => {
-                if (!e.target.value && prefs.quietEndMin != null) {
-                  updateQuietHours(null, null);
-                }
-              }}
-            />
+            <input type="time" aria-label="Quiet hours end" value={toClock(end)} disabled={saving} onChange={(e) => changeQuiet('end', e.target.value)}/>
           </label>
         </div>
-        {prefs.quietStartMin != null && prefs.quietEndMin != null && (
-          <p className="small">Quiet: {formatMin(prefs.quietStartMin)} – {formatMin(prefs.quietEndMin)} (your time, UTC{prefs.utcOffsetMin >= 0 ? '+' : ''}{prefs.utcOffsetMin / 60})</p>
-        )}
+        {draft && (draft.start == null || draft.end == null) && <p className="small">Choose both times to turn on quiet hours.</p>}
+        {!draft && prefs.quietStartMin != null && prefs.quietEndMin != null && <>
+          <p className="small">Quiet from {toClock(prefs.quietStartMin)} to {toClock(prefs.quietEndMin)} ({offsetLabel(prefs.utcOffsetMin)}).</p>
+          <Button variant="ghost" size="sm" disabled={saving} onClick={() => update({ quietStartMin: null, quietEndMin: null })}>Turn off quiet hours</Button>
+        </>}
 
         <label className="utc-offset-label">
-          <span className="label">Your UTC offset</span>
+          <span className="label">Your time zone</span>
           <select
             value={prefs.utcOffsetMin}
             onChange={(e) => update({ utcOffsetMin: Number(e.target.value) })}
             disabled={saving}
           >
+            {!UTC_OFFSETS.some(o => o.value === prefs.utcOffsetMin) && <option value={prefs.utcOffsetMin}>{offsetLabel(prefs.utcOffsetMin)}</option>}
             {UTC_OFFSETS.map((o) => (
               <option key={o.value} value={o.value}>{o.label}</option>
             ))}
           </select>
-          <p className="small">Used to calculate quiet hours. Change if your phone's time zone differs from your location.</p>
         </label>
-      </Section>
+        <p className="small">Used to work out your quiet hours.</p>
+      </Section>}
 
       {error && <InlineNotice error>{error}</InlineNotice>}
-      {saving && <InlineNotice>Saving…</InlineNotice>}
+      {saving && <p className="small" role="status">Saving…</p>}
     </section>
   );
 }

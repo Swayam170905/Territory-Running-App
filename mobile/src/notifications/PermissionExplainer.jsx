@@ -1,71 +1,75 @@
-import { useState, useEffect } from 'react';
-import { useAuth } from '../auth/context.jsx';
-import { Button, Dialog, Section } from '../ui/index.jsx';
-import { requestPermission, registerForPush } from './push.js';
-import { setupPushNotifications } from './service.js';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useLocation } from 'react-router';
+import { Button, InlineNotice, Sheet } from '../ui/index.jsx';
+import { checkPermission, isPushAvailable } from './push.js';
+import { recordExplainerOutcome, setupPushNotifications, shouldShowPermissionExplainer, subscribeExplainer } from './service.js';
 
+// Shown once, after the first finished run, and only in builds that have push (see push.js).
 export function PushPermissionExplainer({ onClose }) {
-  useAuth();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false), [error, setError] = useState(''), [denied, setDenied] = useState(false);
+  const mounted = useRef(true), working = useRef(false);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
 
-  async function handleAllow() {
-    setBusy(true);
-    setError('');
+  const dismiss = useCallback(() => {
+    if (working.current) return;
+    if (!denied) recordExplainerOutcome('dismissed');
+    onClose(false);
+  }, [denied, onClose]);
+
+  async function allow() {
+    if (working.current) return;
+    working.current = true; setBusy(true); setError('');
     try {
-      const perm = await requestPermission();
-      if (perm.receive !== 'granted') {
-        setError('Permission was not granted. You can enable it later in Settings / Notifications.');
+      const ok = await setupPushNotifications({ prompt: true, enable: true });
+      const permission = await checkPermission();
+      if (!mounted.current) return;
+      if (permission === 'granted' && ok) { recordExplainerOutcome('allowed'); onClose(true); return; }
+      if (permission === 'denied') {
+        recordExplainerOutcome('denied'); setDenied(true);
+        setError('Notifications are off. You can turn them on later in your phone’s settings for Territory Run.');
         return;
       }
-      await registerForPush();
-      // Re-setup to register token with server
-      await setupPushNotifications();
-      onClose(true);
+      setError('Couldn’t turn on notifications. Check your connection and try again.');
     } catch {
-      setError('Could not enable push notifications. Try again later.');
+      if (mounted.current) setError('Couldn’t turn on notifications. Try again later.');
     } finally {
-      setBusy(false);
+      working.current = false;
+      if (mounted.current) setBusy(false);
     }
   }
 
-  async function handleNotNow() {
-    onClose(false);
-  }
-
-  return (
-    <Dialog title="Get notified when it matters" onClose={handleNotNow}>
-      <p className="dialog-text">
-        Enable push notifications to get real-time updates when someone gives you kudos, comments on your run,
-        or follows you even when the app is closed.
-      </p>
-      <p className="dialog-text small">
-        You can change this anytime in Settings / Notifications. Your in-app notification feed always works.
-      </p>
-      {error && <p className="dialog-error">{error}</p>}
-      <div className="dialog-actions">
-        <Button variant="secondary" disabled={busy} onClick={handleNotNow}>Not now</Button>
-        <Button disabled={busy} onClick={handleAllow}>{busy ? 'Enabling...' : 'Allow notifications'}</Button>
-      </div>
-    </Dialog>
-  );
+  return <Sheet title="Get notified when it matters" onClose={dismiss}>
+    <div className="stack">
+      <p>Hear about kudos, comments, new followers and lost territory, even when the app is closed.</p>
+      <p className="small">You can change this any time in Settings &gt; Notifications. Your in-app notifications always work.</p>
+      {error && <InlineNotice error>{error}</InlineNotice>}
+      {!denied && <Button block loading={busy} disabled={busy} onClick={allow}>{busy ? 'Turning on…' : 'Allow notifications'}</Button>}
+      <Button block variant={denied ? 'primary' : 'secondary'} disabled={busy} onClick={dismiss}>{denied ? 'Close' : 'Not now'}</Button>
+    </div>
+  </Sheet>;
 }
 
-// Hook to show the explainer after first run
-export function usePushPermissionExplainer() {
+// Decides when the explainer is visible: re-checked on mount and whenever a run finishes or an outcome is saved.
+export function usePushPermissionExplainer({ enabled = true } = {}) {
   const [show, setShow] = useState(false);
-
   useEffect(() => {
-    // Check if we should show it
-    checkAndShow();
-  }, []);
+    if (!enabled || !isPushAvailable()) { setShow(false); return undefined; }
+    let active = true, check = 0;
+    const evaluate = () => {
+      const current = ++check;
+      shouldShowPermissionExplainer().then(value => { if (active && current === check) setShow(value); }).catch(() => { if (active) setShow(false); });
+    };
+    evaluate();
+    const stop = subscribeExplainer(evaluate);
+    return () => { active = false; stop(); };
+  }, [enabled]);
+  return { show, close: useCallback(() => setShow(false), []) };
+}
 
-  async function checkAndShow() {
-    const { shouldShowPermissionExplainer } = await import('./service.js');
-    if (await shouldShowPermissionExplainer()) {
-      setShow(true);
-    }
-  }
-
-  return { show, setShow };
+// Mounted by App while signed in. Never interrupts the live recorder or the run summary.
+export function PushPermissionExplainerHost() {
+  const location = useLocation();
+  const { show, close } = usePushPermissionExplainer();
+  if (!show || location.pathname === '/run' || location.pathname === '/run/summary') return null;
+  return <PushPermissionExplainer onClose={close}/>;
 }

@@ -142,14 +142,14 @@ export function createAuthController({ origin, storage, pending, google, fetchIm
       }
       await pending.stopRecording(current.user.id,'session-ended');
       operation++; profileLoad++; pending.pause();
+      // Forget this install's push token while the session can still authorise it (bounded, never blocks sign-out).
+      await unregisterPushToken().catch(() => {});
       let remoteFailed = false;
       try { await api.request('/api/auth/logout', { auth: false, method: 'POST', body: { refreshToken: current.refreshToken } }); }
       catch { remoteFailed = true; }
       try { await google.signOut?.(); } catch { /* local app sign-out still completes */ }
       try { await vault.clear(); }
       catch (error) { set({ status: 'storageError', user: null, message: friendlyMessage(error) }); throw error; }
-      // Unregister push token
-      await unregisterPushToken().catch(() => {});
       pending.pause();
       set({ status: 'signedOut', user: null, authOutcome: null, message: `Signed out on this phone.${remoteFailed ? ' The server session could not be ended; you can revoke it from another signed-in device.' : ''}` });
     },
