@@ -11,19 +11,19 @@
 .app-shell:not(:has(> footer)) .map-fabs, .app-shell:not(:has(> footer)) .map-legend { bottom: calc(var(--sp-8) + var(--safe-bottom)); }
 .map-overlay { position: absolute; top: var(--sp-3); left: var(--sp-3); right: var(--sp-3); z-index: 500; display: grid; gap: 6px; pointer-events: none; }
 .map-overlay > * { pointer-events: auto; }
-.map-status { justify-self: start; margin: 0; padding: var(--sp-1) var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--surface-raised); color: var(--text-2); }
+.map-status { justify-self: start; margin: 0; padding: var(--sp-1) var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--raised-2); color: var(--text-2); }
 .map-fabs { position: absolute; right: var(--sp-4); bottom: var(--sp-8); z-index: 500; display: grid; gap: var(--sp-3); }
-.map-fab { width: 52px; height: 52px; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--line-strong); background: var(--surface-raised); color: var(--text); box-shadow: var(--shadow-float); transition: transform var(--motion-press) var(--ease-standard); }
+.map-fab { width: 52px; height: 52px; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--line-strong); background: var(--raised-2); color: var(--text); box-shadow: var(--shadow-float); transition: transform var(--dur-1) var(--ease-standard); }
 .map-fab:active:not(:disabled) { transform: scale(.94); }
 .map-fab.primary { color: var(--accent); }
 .map-fab[aria-expanded="true"] { background: var(--accent-dim); border-color: var(--accent-ring); color: var(--accent); }
 .map-fab:disabled { opacity: .4; }
-.map-hint { justify-self: center; margin: 0; padding: var(--sp-2) var(--sp-4); border: 1px solid var(--line-strong); border-radius: var(--r-pill); background: var(--surface-raised); color: var(--text); font: 600 var(--fs-small)/var(--lh-small) var(--font-body); }
-.hex-status { display: inline-flex; align-items: center; gap: var(--sp-2); margin: 0 0 var(--sp-4); padding: var(--sp-1) var(--sp-3); border: 1px solid var(--line-strong); border-radius: var(--r-pill); font: 600 var(--fs-small)/var(--lh-small) var(--font-body); color: var(--text); }
+.map-hint { justify-self: center; margin: 0; padding: var(--sp-2) var(--sp-4); border: 1px solid var(--line-strong); border-radius: var(--r-pill); background: var(--raised-2); color: var(--text); font: 600 var(--fs-body-2)/var(--lh-body-2) var(--font-body); }
+.hex-status { display: inline-flex; align-items: center; gap: var(--sp-2); margin: 0 0 var(--sp-4); padding: var(--sp-1) var(--sp-3); border: 1px solid var(--line-strong); border-radius: var(--r-pill); font: 600 var(--fs-body-2)/var(--lh-body-2) var(--font-body); color: var(--text); }
 .hex-status::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--map-mine); }
 .hex-status.cooling::before { background: var(--map-cooldown); } .hex-status.restricted::before { background: var(--map-restricted); }
 .hex-status.cooling { border-color: var(--map-cooldown); } .hex-status.restricted { border-color: var(--map-restricted); } .hex-status.open { border-color: var(--map-mine); }
-.map-legend { position: absolute; left: var(--sp-4); bottom: var(--sp-8); z-index: 500; display: grid; grid-template-columns: repeat(2, auto); gap: var(--sp-2) var(--sp-4); max-width: calc(100% - 100px); margin: 0; padding: var(--sp-3) var(--sp-4); list-style: none; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-raised); color: var(--text); font-size: var(--fs-small); line-height: var(--lh-small); box-shadow: var(--shadow-float); animation: dialog-in var(--motion-medium) var(--ease-enter); }
+.map-legend { position: absolute; left: var(--sp-4); bottom: var(--sp-8); z-index: 500; display: grid; grid-template-columns: repeat(2, auto); gap: var(--sp-2) var(--sp-4); max-width: calc(100% - 100px); margin: 0; padding: var(--sp-3) var(--sp-4); list-style: none; border: 1px solid var(--line); border-radius: var(--r-card); background: var(--raised-2); color: var(--text); font-size: var(--fs-body-2); line-height: var(--lh-body-2); box-shadow: var(--shadow-float); animation: dialog-in var(--dur-2) var(--ease-decelerate); }
 .map-legend li { display: flex; align-items: center; gap: var(--sp-2); }
 .swatch { width: 14px; height: 14px; border-radius: 4px; border: 1px solid; }
 .swatch.mine { background: rgba(var(--accent-rgb), .4); border-color: var(--map-mine); }
@@ -35,7 +35,7 @@
 .hex-detail div:first-child { border-top: 0; }
 .hex-detail div { display: flex; justify-content: space-between; gap: 16px; }
 .hex-detail dt { color: var(--text-2); } .hex-detail dd { margin: 0; text-align: right; }
-.route-map { height: 240px; margin: var(--sp-6) 0; border-radius: var(--r-lg); overflow: hidden; border: 1px solid var(--line); position: relative; }
+.route-map { height: 240px; margin: var(--sp-6) 0; border-radius: var(--r-card); overflow: hidden; border: 1px solid var(--line); position: relative; }
 .route-map .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.8) contrast(.9) saturate(.6); }
 .route-map .leaflet-control-attribution { background: var(--map-attribution-bg); color: var(--text-2); font-size: 12px; }
 :root[data-theme="light"] .map-canvas .leaflet-tile-pane, :root[data-theme="light"] .route-map .leaflet-tile-pane { filter: none; }
@@ -45,12 +45,12 @@
 
 /* Plan a route: bottom panel over the map. FABs and the legend move up out of its way. */
 .plan-panel { position: absolute; left: var(--sp-3); right: var(--sp-3); bottom: var(--sp-4); z-index: 600; display: grid; gap: var(--sp-2); padding: var(--sp-4);
-  border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface-raised); color: var(--text); box-shadow: var(--shadow-float); }
+  border: 1px solid var(--line); border-radius: var(--r-card); background: var(--raised-2); color: var(--text); box-shadow: var(--shadow-float); }
 .app-shell:not(:has(> footer)) .plan-panel { bottom: calc(var(--sp-4) + var(--safe-bottom)); }
 .plan-panel-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); }
 .plan-panel h2 { margin: 0; }
 .plan-panel p { margin: 0; }
-.plan-close { width: 48px; height: 48px; display: grid; place-items: center; margin: -8px -8px -8px 0; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text-2); }
+.plan-close { width: 48px; height: 48px; display: grid; place-items: center; margin: -8px -8px -8px 0; border: 0; border-radius: var(--r-chip); background: transparent; color: var(--text-2); }
 .plan-close:active { background: var(--fill-3); }
 .plan-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .plan-actions .ui-button { min-height: 48px; }

@@ -6,7 +6,7 @@ import { DISCARD_CONFIRMATION } from '../auth/pending-work.js';
 import { AuthForm, Notice, newPasswordField } from '../components/forms.jsx';
 import { GoogleButton } from './auth-pages.jsx';
 import { useResource } from './use-resource.js';
-import { Avatar, Button, Dialog, EmptyState, ErrorState, ListRow, Section, Segmented, Skeleton, Switch } from '../ui/index.jsx';
+import { Avatar, Button, Dialog, EmptyState, ErrorState, ListRow, Section, SegmentedControl, Skeleton, Switch } from '../ui/index.jsx';
 import { saveRunPrefs } from '../runs/prefs.js';
 import { voiceAvailable } from '../runs/live.js';
 import { useRunPrefs } from '../runs/live-effects.jsx';
@@ -19,7 +19,7 @@ export function ThemeSetting() {
   const [choice, setChoice] = useState(() => readTheme());
   const change = next => { setChoice(next); syncSystemBars(saveTheme(next)); };
   return <Section title="Appearance">
-    <Segmented label="Theme" options={THEME_OPTIONS} value={choice} onChange={change}/>
+    <SegmentedControl label="Theme" options={THEME_OPTIONS} value={choice} onChange={change}/>
     <p className="small">System follows your phone’s light or dark setting.</p>
   </Section>;
 }
@@ -62,9 +62,9 @@ export function SignOutControl() {
       {stage === 'warn' ? <><p>There is unsent data on this phone. You can upload first, or sign out and keep it encrypted for this account.</p>
         <Button disabled={busy} onClick={() => finish('upload')}>Upload first, then sign out</Button>
         <Button variant="secondary" disabled={busy} onClick={() => finish('keep')}>Sign out and keep data</Button>
-        <Button variant="destructive" disabled={busy} onClick={() => setStage('discard')}>Discard data…</Button></> :
+        <Button variant="danger" disabled={busy} onClick={() => setStage('discard')}>Discard data…</Button></> :
         <><p>This permanently removes this account’s unsent data from this phone. It cannot be recovered.</p>
-          <Button variant="destructive" disabled={busy} onClick={() => finish('discard', DISCARD_CONFIRMATION)}>Yes, discard data and sign out</Button></>}
+          <Button variant="danger" disabled={busy} onClick={() => finish('discard', DISCARD_CONFIRMATION)}>Yes, discard data and sign out</Button></>}
       <Button variant="secondary" disabled={busy} onClick={() => { setStage('idle'); setError(''); }}>Cancel</Button><Notice error>{error}</Notice>
     </Dialog>}
     {stage === 'idle' && <Notice error>{error}</Notice>}

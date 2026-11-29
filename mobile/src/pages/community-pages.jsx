@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { useAuth } from '../auth/context.jsx';
-import { Avatar, Button, Card, Chip, Dialog, Segmented, EmptyState, ErrorState, Icon, ListRow, Section, Skeleton, StatGrid, StatTile, TextField, useToast } from '../ui/index.jsx';
+import { Avatar, Button, Card, Chip, Dialog, SegmentedControl, EmptyState, ErrorState, Icon, ListRow, Section, Skeleton, StatGrid, StatTile, TextField, useToast } from '../ui/index.jsx';
 import { distanceLabel } from '../runs/format.js';
 import { useResource } from './use-resource.js';
 import { ActivityCard } from './feed-pages.jsx';
@@ -147,13 +147,13 @@ function TeamView({ team, onChange }) {
           onClick={() => act(m.id, `/api/teams/me/members/${m.id}`, { method: 'DELETE' })}>Remove</Button>}</Person>)}</ul>}
     </Section>
     <TeamActivity/>
-    <Button variant="destructive" block loading={busy === 'leave'} onClick={() => setConfirmLeave(true)}>Leave team</Button>
+    <Button variant="danger" block loading={busy === 'leave'} onClick={() => setConfirmLeave(true)}>Leave team</Button>
     {confirmLeave && <Dialog title="Leave this team?" onClose={() => setConfirmLeave(false)}>
       <p>{team.memberCount > 1
         ? (team.role === 'CAPTAIN' ? 'You are the captain. The member who has been on the team longest becomes captain. ' : '')
         : 'You are the only member, so the team will be deleted. '}You can join or create a team again later.</p>
       <Button variant="secondary" data-autofocus onClick={() => setConfirmLeave(false)}>Cancel</Button>
-      <Button variant="destructive" onClick={() => { setConfirmLeave(false); act('leave', '/api/teams/leave', { method: 'POST', body: {} }); }}>Leave team</Button>
+      <Button variant="danger" onClick={() => { setConfirmLeave(false); act('leave', '/api/teams/leave', { method: 'POST', body: {} }); }}>Leave team</Button>
     </Dialog>}
   </div>;
 }
@@ -210,7 +210,7 @@ export function CommunityPage() {
   const [section, setSection] = useState(remembered);
   return <section className="community-page">
     <h1>Community</h1>
-    <Segmented label="Community sections" options={SECTIONS} value={section} onChange={value => { remember(value); setSection(value); }}/>
+    <SegmentedControl label="Community sections" options={SECTIONS} value={section} onChange={value => { remember(value); setSection(value); }}/>
     {section === 'Leaderboard' && <Leaderboard/>}
     {section === 'Teams' && <Teams/>}
     {section === 'Runners' && <Runners/>}

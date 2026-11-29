@@ -12,7 +12,7 @@ function CommentActions({ comment, onClose, onDelete, onReport, onBlock }) {
   return <Sheet title="Comment options" onClose={onClose}><div className="stack">
     {comment.canDelete && <Button variant="secondary" block onClick={onDelete}>{comment.isMine ? 'Delete my comment' : 'Delete this comment'}</Button>}
     {!comment.isMine && <Button variant="secondary" block onClick={onReport}>Report comment</Button>}
-    {!comment.isMine && comment.author.id && <Button variant="destructive" block onClick={onBlock}>Block {comment.author.displayName}</Button>}
+    {!comment.isMine && comment.author.id && <Button variant="danger" block onClick={onBlock}>Block {comment.author.displayName}</Button>}
     <Button variant="ghost" block onClick={onClose}>Cancel</Button></div></Sheet>;
 }
 
@@ -69,6 +69,6 @@ export function CommentsSheet({ runId, onClose, onCount }) {
     {dialog?.kind === 'report' && <ReportSheet targetType="COMMENT" targetId={dialog.comment.id} onClose={() => setDialog(null)}/>}
     {dialog?.kind === 'block' && <Dialog title={`Block ${dialog.comment.author.displayName}?`} onClose={() => setDialog(null)}>
       <p>You will no longer see each other’s runs, kudos or comments. Any follow between you ends. You can unblock in Privacy.</p>
-      <Button variant="destructive" block onClick={() => block(dialog.comment)}>Block runner</Button><Button variant="secondary" block onClick={() => setDialog(null)}>Cancel</Button></Dialog>}
+      <Button variant="danger" block onClick={() => block(dialog.comment)}>Block runner</Button><Button variant="secondary" block onClick={() => setDialog(null)}>Cancel</Button></Dialog>}
   </Sheet>;
 }

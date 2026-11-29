@@ -79,27 +79,59 @@ export function scanText(text, allowLiterals) {
   return problems;
 }
 
-let failures = 0;
-const report = (file, problems) => { for (const p of problems) { console.error(`${file}: ${p}`); failures++; } };
-
-const scanRoots = ['src', 'index.html', 'android/app/src/main/res'];
-for (const entry of scanRoots) {
-  const path = join(root, entry);
-  if (!existsSync(path)) continue;
-  const files = statSync(path).isDirectory() ? walk(path) : [path];
-  for (const file of files) {
-    const rel = relative(root, file).split(sep).join('/');
-    if (/\.md$/.test(rel)) continue;
-    report(rel, scanText(readFileSync(file, 'utf8'), ALLOW.some(([re]) => re.test(rel))));
+// Named palette tokens (Clay, Pine, Ember, Cream, Mist). Each must exist in styles.css, use a
+// literal colour in the dark block, and stay an earth tone (no banned hue, saturation <= 70%).
+export const NAMED_TOKENS = ['--accent', '--danger', '--ember', '--cream', '--mist-1', '--mist-2', '--mist-3'];
+export function checkNamedTokens(css) {
+  const problems = [];
+  const block = css.match(/^:root,[^{]*\{([\s\S]*?)\n\}/m)?.[1] || '';
+  for (const name of NAMED_TOKENS) {
+    const value = block.match(new RegExp(`${name}:\\s*(#[0-9a-fA-F]{6})\\s*;`))?.[1];
+    if (!value) { problems.push(`named token ${name} is missing or not a #rrggbb literal`); continue; }
+    const hsl = parse(value), why = bannedReason(hsl);
+    if (why) problems.push(`named token ${name} ${value} is a banned ${why} colour`);
+    else if (hsl.s > 70) problems.push(`named token ${name} ${value} is too saturated for the earth palette (${Math.round(hsl.s)}%)`);
   }
+  return problems;
 }
-// Built CSS only gets the banned-hue test: tokens legitimately compile to literals.
-const built = join(root, 'dist/assets');
-if (existsSync(built)) {
-  for (const name of readdirSync(built).filter(n => n.endsWith('.css'))) {
-    report(`dist/assets/${name}`, scanText(readFileSync(join(built, name), 'utf8'), true));
+// Ember marks records, personal bests and season results only: never a regular button.
+export function emberOnButtons(css) {
+  const problems = [];
+  for (const [, selector, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (/ui-button|\bbutton\b/.test(selector) && /--ember/.test(body)) problems.push(`${selector.trim()} uses an Ember token; Ember never goes on buttons`);
   }
+  return problems;
 }
 
-if (failures) { console.error(`\nPalette guard failed: ${failures} problem(s). See docs/ai/05-ui-ux-design.md (Banned colours).`); process.exit(1); }
-console.log('Palette guard passed: no banned hues, no stray colour literals.');
+// Runs only when executed as a script, so tests can import the checks above.
+function main() {
+  let failures = 0;
+  const report = (file, problems) => { for (const p of problems) { console.error(`${file}: ${p}`); failures++; } };
+  report('src/styles.css', checkNamedTokens(readFileSync(join(root, 'src/styles.css'), 'utf8')));
+
+  const scanRoots = ['src', 'index.html', 'android/app/src/main/res'];
+  for (const entry of scanRoots) {
+    const path = join(root, entry);
+    if (!existsSync(path)) continue;
+    const files = statSync(path).isDirectory() ? walk(path) : [path];
+    for (const file of files) {
+      const rel = relative(root, file).split(sep).join('/');
+      if (/\.md$/.test(rel)) continue;
+      const text = readFileSync(file, 'utf8');
+      report(rel, scanText(text, ALLOW.some(([re]) => re.test(rel))));
+      if (rel.endsWith('.css')) report(rel, emberOnButtons(text));
+      if (/\.jsx$/.test(rel) && !/\.test\.jsx$/.test(rel) && /variant=["']ember/.test(text)) report(rel, ['Button has an ember variant; Ember never goes on buttons']);
+    }
+  }
+  // Built CSS only gets the banned-hue test: tokens legitimately compile to literals.
+  const built = join(root, 'dist/assets');
+  if (existsSync(built)) {
+    for (const name of readdirSync(built).filter(n => n.endsWith('.css'))) {
+      report(`dist/assets/${name}`, scanText(readFileSync(join(built, name), 'utf8'), true));
+    }
+  }
+
+  if (failures) { console.error(`\nPalette guard failed: ${failures} problem(s). See docs/ai/05-ui-ux-design.md (Banned colours).`); process.exit(1); }
+  console.log(`Palette guard passed: no banned hues, no stray colour literals, ${NAMED_TOKENS.length} named earth tokens, no Ember on buttons.`);
+}
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) main();

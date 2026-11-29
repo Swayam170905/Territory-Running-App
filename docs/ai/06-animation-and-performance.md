@@ -3,11 +3,11 @@
 Rule: motion explains change and gives feedback; it never decorates or delays. Everything must hold 60 fps on a 4 GB mid-range Android. CSS only (transform and opacity). No animation libraries (no framer-motion, GSAP, Lottie) without owner approval.
 
 ## Tokens (mobile/src/ui/motion.css, extend there)
-Easings: --ease-standard cubic-bezier(.2,0,0,1), --ease-enter cubic-bezier(.05,.7,.1,1), --ease-exit cubic-bezier(.3,0,.8,.15). Durations: micro 100-150 ms (press, toggle), standard 200-250 ms (fade, chip, tile), screen 250-300 ms, sheet 280-320 ms, celebration <= 1200 ms once. Nothing longer than 400 ms except celebrations. Exit faster than enter.
+Durations `--dur-1..5` = 120 / 180 / 240 / 320 / 480 ms (press; fade and tab; content, dialog, banner; sheet and hero entrance; largest single move). Easings `--ease-standard` (.2,0,0,1), `--ease-decelerate` (.05,.7,.1,1, entering), `--ease-accelerate` (.3,0,.8,.15, leaving); `--ease-enter/exit` and `--motion-*` are old aliases. Under reduced motion every `--dur-*` is 0 ms, so token-based motion is instant. Literal times remain only for loops (spinner, shimmer), the 1 s hold ring and the one-shot badge ring (<= 1200 ms). Exit faster than enter.
 
 ## Catalogue (what to build)
 - Screen transitions: forward slide 12 px + fade, back reverse (existing screen-forward/back); tab switch = crossfade only, no slide.
-- Press feedback: scale .97 + fill change on all tappable surfaces, 100 ms; no ripple libraries.
+- Press feedback: buttons move down 2 px (cards and segments 1 px) + fill change over `--dur-1`; no scaling, no ripple libraries.
 - Bottom sheet: translateY(100%) -> 0 with scrim fade; drag follows finger; spring-like settle via ease-enter.
 - Lists: first-load stagger max 6 items x 30 ms; later updates no animation. Skeleton shimmer 1.2 s linear, opacity-only gradient on a pseudo element, paused when offscreen.
 - Numbers: count-up for hero values (run result hexes, weekly distance) 600-800 ms with tabular nums; live run numbers update without animation (no jitter).
@@ -22,7 +22,7 @@ Easings: --ease-standard cubic-bezier(.2,0,0,1), --ease-enter cubic-bezier(.05,.
 Under `prefers-reduced-motion: reduce`: remove translate/scale, keep opacity fades <= 150 ms, no count-up (show final value), no shimmer (static tint), no stagger.
 
 ## Haptics
-`mobile/src/ui/haptics.js` exists and is a no-op until the VIBRATE permission is in the manifest (owner decision, see decision log). Use only for: run start/pause/finish, hold-to-finish completion, badge earned, destructive confirm. Never on scroll or taps in lists.
+`mobile/src/ui/haptics.js`: tokens `light`, `medium`, `success`, `warning` (`HAPTICS`) and one util `haptic(kind)` wrapping `navigator.vibrate`; a silent no-op without the VIBRATE permission (owner decision), under reduced motion and on failure. Primary Button gives `light`; hold-to-finish, goal reached and new records give `success`. Never on scroll or taps in lists.
 
 ## Performance budgets
 - Mobile main JS <= 100 kB gzip (was ~92 kB); each route chunk <= 40 kB gzip; Leaflet and h3-js load only on /map and run detail (lazy); CSS <= 30 kB gzip; fonts <= 80 kB total (bundled Barlow and Barlow Condensed, only used weights, latin subset).

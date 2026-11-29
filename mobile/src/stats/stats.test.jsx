@@ -25,7 +25,7 @@ const overview = (extra = {}) => ({ range: 'week', bucket: 'day', series: days, 
 
 it('stats page shows totals, chart and streak from the API', async () => {
   mount({ 'GET /api/me/profile': { profile: { preferredUnits: 'km' } }, 'GET /api/me/stats/overview': overview() });
-  expect(await screen.findByText('5.00 km')).toBeVisible();
+  expect(await screen.findByText('Distance, last 7 days')).toBeVisible(); expect(screen.getByText('5.00').closest('.ui-hero')).toHaveTextContent('5.00 km');
   expect(screen.getByRole('img', { name: /Distance per day/ })).toBeVisible();
   expect(screen.getByText('5 days')).toBeVisible();
 });
@@ -116,4 +116,19 @@ it('record moment stays hidden offline', async () => {
 it('record lines convert units', () => {
   expect(recordLine({ kind: 'longest', distanceM: 1609.344 }, 'mi')).toBe('Longest run: 1.00 mi');
   expect(recordLine({ kind: 'nope' }, 'km')).toBeNull();
+});
+
+it('stats design pass: each tab sets the hero figure; records use the ember tone; tabs work by keyboard', async () => {
+  const rec = { runId: '00000000-0000-4000-8000-000000000001', startedAt: '2026-11-01T10:00:00Z', distanceM: 21100, durationS: 7200 };
+  const { user } = mount({ 'GET /api/me/profile': { profile: { preferredUnits: 'km' } }, 'GET /api/me/stats/overview': overview(),
+    'GET /api/me/stats/records': { longestDistance: rec, longestDuration: rec, fastest: { '1k': rec, '5k': rec, '10k': rec, half: rec }, bestWeek: null, mostCellsInRun: null, bestStreakDays: 3, currentStreakDays: 1 },
+    'GET /api/me/stats/achievements': { badges: [{ id: 'a', name: 'First steps', description: null, unit: 'runs', threshold: 5, progress: 5, earned: true }, { id: 'b', name: 'Ten', description: null, unit: 'runs', threshold: 10, progress: 5, earned: false }] } });
+  const hero = screen.getByRole('heading', { level: 1, name: 'Stats' }).closest('.ui-hero');
+  expect(await screen.findByText('Distance, last 7 days')).toBeVisible(); expect(hero).toHaveClass('ui-hero--accent');
+  screen.getByRole('tab', { name: 'Stats' }).focus(); await user.keyboard('{ArrowRight}');
+  expect(screen.getByRole('tab', { name: 'Records' })).toHaveAttribute('aria-selected', 'true');
+  expect(await screen.findByText(/^Longest run, /)).toBeVisible(); expect(hero).toHaveClass('ui-hero--ember'); expect(hero).toHaveTextContent('21.10 km');
+  await user.keyboard('{ArrowRight}');
+  expect(await screen.findByText('of 2 badges earned')).toBeVisible(); expect(hero).toHaveClass('ui-hero--ink');
+  expect(screen.getByRole('progressbar', { name: 'Ten progress' })).toHaveAttribute('aria-valuenow', '50');
 });

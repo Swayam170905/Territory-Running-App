@@ -15,12 +15,14 @@ Goal: a premium, production-grade fitness app (think the polish of Strava, Nike 
 - Colour tokens: keep the existing token NAMES in mobile/src/ui/ui.css; only the values change to the palette below. Theme = dark default, light via prefers-color-scheme overrides. Never hardcode hex in components.
 - Accent discipline: pine green is the single brand accent. It marks ONLY the primary action, the active tab, key live metrics and "my territory", under ~10% of any screen. Clay is a secondary signal for attention/danger only. Everything else is warm neutral. No glow, no gradients (flat fills only), no neon.
 - Semantic colours always paired with icon or text, never colour alone. Map: mine = pine, others = dusty slate blue, cooldown = ochre, restricted = clay with hatch, flagged = ochre, error = clay.
-- Typography: Barlow (body, 400/500/600) and Barlow Condensed (headings and big stat numbers, 600/700), matching the website. Both are already dependencies (@fontsource/barlow, @fontsource/barlow-condensed) so they are bundled locally: no runtime font request; import only the weights used, latin subset. Scale (px/line): display 48/48 (Condensed), title 28/32 (Condensed), headline 20/24 (Barlow 600), body 16/24, small 14/20, caption 12/16 (never below 12). Use `font-variant-numeric: tabular-nums` where Barlow supports it; otherwise give number slots a fixed min-width so digits never jitter. Respect OS font scaling (layouts survive 1.3x). System fonts as fallback.
-- Page titles (refined 2026-11-26): page `h1` is a large title, Condensed 700 36/40 (`--fs-large-title`); the header bar title fades in only after the h1 scrolls away (large-title pattern) so a title is never shown twice. Sentence case everywhere: no uppercase, letter-spaced eyebrows or labels (they read as template chrome). A small sentence-case lead line is allowed only where it carries information (Home greeting).
-- Spacing: 4 px grid (4, 8, 12, 16, 20, 24, 32, 40, 48). Screen padding 16-20, section gap 24, card padding 16, list row min height 56.
-- Radius: --r-sm 12, --r-control 14 (buttons, inputs), --r-md 16, --r-lg 22 (cards, list sections), --r-xl 28 (hero cards, sheets), pill for chips/segmented/tab indicator. One radius family per screen.
+- Typography (design pass 2026-11-29): Barlow for body and labels (400/600), Barlow Condensed for display (600/700), bundled locally (@fontsource, latin subset, used weights only). Scale: display 40/32 (`--fs-display-1/2`, Condensed 700), title 24/20 (`--fs-title-1/2`), body 16/14 (`--fs-body`, `--fs-body-2`), caption 12 (never below). All sizes are rem so the phone's font size applies; display and title are capped near 130% with `min(rem, px)`; body and caption are never capped. The one hero figure per screen uses `--fs-hero` (a number only). Buttons are Barlow 600 16. Old names (`--fs-large-title`, `--fs-title`, `--fs-headline`, `--fs-small`, `--fs-display`) alias the scale. Tabular numerals for numbers.
+- Page titles: page `h1` is display 32 (display 40 when a Hero has no figure); the header bar title fades in only after the h1 scrolls away. Sentence case everywhere, no tracked uppercase labels.
+- Hero: one per screen, the `Hero` primitive (h1 + optional figure, label, lead, aside). Home, Run summary, Stats/Records, Season, Recap, Goals, Gear (and the gear item sheet via `HeroFigure`), Team territory and Profile use it.
+- Spacing: 4 8 12 16 20 24 32 40 48 64 (`--sp-1..16`). Screen padding 16-20, section gap 24, card padding 16, list row min height 56.
+- Radius: 8 chips (`--r-chip`), 12 inputs and buttons (`--r-control`), 16 cards (`--r-card`), 24 sheets and dialogs (`--r-sheet`); pill only for counts, switches and the tab indicator. `--r-sm/md/lg/xl` alias these.
 - Focus: one focus ring everywhere, 3 px `--focus` (ochre) with 2 px offset, so it never disappears on pine buttons.
-- Elevation: borders (--line) and surface tint, not shadows. Shadow only for bottom sheets/dialogs/toasts and controls floating over the map.
+- Elevation: `--surface` (page) < `--raised` (cards, sections, inputs) < `--raised-2` (sheets, dialogs, toasts). Dark steps through Mist with no card shadow; light uses a subtle `--shadow-raised` and `--shadow-raised-2`. `--surface-raised-2`/`--surface-raised` are the old names of raised/raised-2.
+- Reachability: the screen's primary action sits at the bottom edge in an `ActionBar` (rendered after the page section). Home (Start run, map), Workout (Start run), Run idle (Start a run), Run summary (Done), Recap and Season (Share), Goals, Gear, Challenge (Join), Interval list and builder, Planned routes, Profile and Privacy (Save). Community and Settings have no single primary action: inline form buttons stay with their fields and destructive actions stay last.
 - Media screens: splash and welcome are photographic and always dark; wrap them in `.theme-media` (re-declares the dark tokens) instead of hardcoding colours.
 - Icons: single set in `mobile/src/ui/icons.jsx`, 24 px grid, 1.75 px stroke, currentColor, aria-hidden with a text label. No emoji as icons.
 - Safe areas: use --safe-top/--safe-bottom everywhere; tab bar and sticky CTAs sit above the gesture bar.
@@ -42,6 +44,11 @@ Concept: "Clay & Pine", an outdoor, earthy, human palette from the owner's own w
 | --warn ochre | #E0B454 | #8A5F12 |
 | danger clay (--danger-rgb) | #E58A72 (229,138,114) | #B8452A (184,69,42) |
 | map: mine / others / cooldown | pine / #6F86A6 / #E0B454 | pine / #4F6480 / #B7822A |
+| --cream | #EDE4D3 (hero text on dark) | body background (`--bg`) |
+| --mist-1 / -2 / -3 | #2A2420 raised / #322A26 raised-2 / #3A3230 pressed | (light: #FBF8F1 / #FFFFFF + shadow) |
+| --ember / --ember-text | #AC5540 fill, #D98C74 text | #9E4530 (both) |
+
+Design pass 2026-11-29 values: dark `--text-3` #9A9488 (4.5:1 on Mist), light `--bg` cream #EDE4D3, light `--warn` #7F570F. Ember marks records, personal bests and season results only, never a button (the palette guard fails any button rule that reads it). `npm run check` verifies every pair in both themes.
 
 Looks to avoid because they read as AI-generated: neon lime/cyan/purple on black, blue-to-purple gradients, glow shadows, glassmorphism cards, rainbow charts, emoji icons, generic stock-style rounded-card grids, centred hero + three feature cards layouts. Use real hierarchy, restrained colour, condensed athletic numerals and warm neutrals instead.
 
@@ -49,17 +56,18 @@ Looks to avoid because they read as AI-generated: neon lime/cyan/purple on black
 No neon or "volt" colours anywhere in `mobile/`: no lime/chartreuse (hue about 65-120 degrees with saturation above 60% and lightness above 45%, e.g. #c5fd53, #b5ff14, #a6e84c, #ccff00), no electric cyan, no hot magenta, no purple-to-blue gradients. These read as AI-generated. The website in `web/` still uses #b5ff14 and is left as is (a teammate owns it); the app must not copy it. All colours come from the palette tokens above. `npm run check:palette --prefix mobile` (task T19) fails the build if a banned hue appears in mobile/src or android resources.
 
 ## Components (build/extend in mobile/src/ui; each has all states + tests)
-- Button: primary (accent fill), secondary (fill-2 + line), ghost, destructive. Height 52 primary / 44 minimum, full-width in forms, loading state keeps width, disabled has reason text when not obvious.
+- Button: primary (accent fill), secondary (fill + line), ghost, danger (`destructive` is the old name). Height 52 / 48 for `sm`, radius 12, presses down 2 px, light haptic on primary only, loading keeps width, disabled has reason text when not obvious.
 - Input: 52 px, label above (not placeholder-only), helper/error line, clear/show buttons 44 px, correct inputmode/autocomplete, error shown on blur and submit, keeps value on failure.
 - Card: surface-raised, line border, r-lg, 16 padding; tappable cards have pressed state.
 - List row: 56+ px, leading icon/avatar, title + secondary, trailing value/chevron, divider inset.
 - Stat tile: caption label, tabular number (display/title), unit in --text-3, optional delta chip.
-- Chips/segmented control: chips 44 px, selected = accent-dim + accent text + line-accent; segmented selected = raised surface + hairline (calmer than accent, used for view switches and tabs).
+- Chips/segmented control/tabs: chips 48 px radius 8, selected = accent-dim + accent text + check; SegmentedControl (view switch) 48 px segments, selected = raised surface + hairline; Tabs (sections of one screen) are a real tablist with a pine underline and arrow-key support.
+- Progress: one primitive, bar or ring, role=progressbar, transform-only fill; tones accent, warn, danger, ember. Stat = big number + label (StatRow groups them).
 - Section: grouped list = small label above a raised surface with inset dividers; `plain` = headline + open content (charts, feeds, badge grids). Never nest cards inside a card.
 - Lists never repeat primary buttons: row actions (Follow, Remove, Revoke) are secondary or ghost, size sm.
 - Bottom tab bar: 5 tabs (Home, Workout, Community, Settings, You), icon + 12 px label, active = pine icon on an accent-dim pill + full-ink label, unread count on Home, hit area >= 48.
 - Bottom sheet: grabber, drag-to-dismiss, scrim, focus trap, max 85% height, slides up (surface-enter).
-- Dialog: only for destructive/irreversible confirmations; sheet otherwise. Toast: top-safe, auto-dismiss 4 s, one at a time, never blocks.
+- Dialog: only for destructive/irreversible confirmations; sheet otherwise. Both always show a Close button and close with system back, Escape and a backdrop tap. Toast: top-safe, auto-dismiss 4 s, one at a time, never blocks.
 - Skeleton: matches the final layout, subtle shimmer (06). Empty state: simple SVG, one line what, one line why, one action. Error state: icon, plain sentence, Retry.
 - Banner: offline / syncing / limited GPS, sticky below top bar, calm colours.
 
@@ -78,7 +86,7 @@ No neon or "volt" colours anywhere in `mobile/`: no lime/chartreuse (hue about 6
 Short, active, human, second person. Verbs on buttons ("Start run", "Save changes"). Errors: what happened + what to do ("Couldn't reach the server. Check your connection and try again."). No jargon (say "territory" or "area", not "H3 cell"), no blame, no exclamation spam, no emoji in system text. Units follow user setting; default km and min/km. Numbers localised, tabular.
 
 ## Accessibility
-Contrast >= 4.5:1 text, 3:1 UI (check both themes); touch targets >= 44 px (48 for primary); every control has an accessible name; logical focus order; visible focus ring; dialogs/sheets trap and restore focus; `prefers-reduced-motion` honoured (06); never rely on colour alone; dynamic text up to 1.3x without clipping; screen-reader announcements for sync/GPS state changes.
+Contrast >= 4.5:1 text, 3:1 UI (check both themes); touch targets >= 48 px (`--touch`); every control has an accessible name; logical focus order; visible focus ring; dialogs/sheets trap and restore focus; `prefers-reduced-motion` honoured (06); never rely on colour alone; dynamic text up to 1.3x without clipping; screen-reader announcements for sync/GPS state changes.
 
 ## Anti-patterns (reject in review)
 Mock or sample data; dead buttons; neon glow, stacked gradients, glassmorphism everywhere (backdrop-filter only on tab bar/sheets, with solid fallback); more than one primary button; text under 12 px; placeholder-as-label; spinners where skeletons fit; modal for non-destructive tasks; hard-coded colours/px outside tokens; screens that need the manual to understand; layouts that break at 360 px or in light theme.

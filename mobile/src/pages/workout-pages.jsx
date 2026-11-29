@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { Button, Card, Icon, ListRow, Section, Sheet } from '../ui/index.jsx';
+import { ActionBar, Button, Card, Icon, ListRow, Section, Sheet } from '../ui/index.jsx';
 
-// Workout tab: one hero (start a run) and the places a runner goes next.
+// Workout tab: what a run does, the places a runner goes next, and Start run at the bottom edge.
 export function WorkoutPage() {
   const [about, setAbout] = useState(false);
-  return <section className="workout-page">
+  return <><section className="workout-page">
     <h1>Workout</h1>
     <Card className="workout-start" aria-labelledby="workout-run-title">
       <div className="workout-start-head">
@@ -12,7 +12,6 @@ export function WorkoutPage() {
         <h2 id="workout-run-title">Run</h2>
       </div>
       <p>Record a road or trail run. Every area you cross can become your territory.</p>
-      <Button to="/run" block><Icon name="play" width="18" height="18"/>Start run</Button>
       <button type="button" className="text-link" onClick={() => setAbout(true)}>How recording works</button>
     </Card>
     <Section title="Your running">
@@ -29,5 +28,6 @@ export function WorkoutPage() {
       <p className="small">Areas you cross become your territory once the run is validated. Indoor and treadmill runs record time only.</p>
       <div className="editor-actions"><Button onClick={() => setAbout(false)}>Got it</Button></div>
     </Sheet>}
-  </section>;
+  </section>
+  <ActionBar><Button to="/run" block><Icon name="play" width="18" height="18"/>Start run</Button></ActionBar></>;
 }

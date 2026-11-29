@@ -111,3 +111,9 @@ it('community: Challenges empty and error states', async () => {
   expect(await screen.findByText('Server problem.')).toBeVisible();
   expect(screen.getByRole('button', { name: 'Retry' })).toBeVisible();
 });
+
+it('detail design pass: Join challenge sits in the bottom action bar, outside the page section', async () => {
+  mount({ ['GET /api/challenges/' + ID + '/leaderboard']: board({ entries: [], total: 0 }), ['GET /api/challenges/' + ID]: { challenge: ch() } });
+  const join = await screen.findByRole('button', { name: 'Join challenge' });
+  expect(join.closest('.ui-action-bar')).toBeTruthy(); expect(join.closest('section')).toBeNull();
+});

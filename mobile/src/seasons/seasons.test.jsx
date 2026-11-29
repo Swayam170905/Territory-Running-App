@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { AuthContext } from '../auth/context.jsx';
@@ -67,4 +67,16 @@ it('NOTIF-ROUTE season and live loss notifications open the right screen', () =>
   expect(routeForNotification({ type: 'SEASON_ENDED' })).toBe('/seasons');
   expect(routeForNotification({ type: 'HEX_LOST_LIVE', targetKind: 'map', targetId: sid })).toBe('/map');
   expect(routeForNotification({ type: 'HEX_LOST' })).toBe('/map');
+});
+
+it('SEASON-PAGE design pass: season results use the ember tone and Share sits in the bottom action bar', async () => {
+  mount(`/season/${sid}`, { [`/api/me/seasons/${sid}/result`]: result() });
+  expect(await screen.findByText('Season badge')).toBeTruthy();
+  expect(document.querySelector('.ui-hero')).toHaveClass('ui-hero--ember');
+  expect(document.querySelector('.recap-card')).toHaveClass('recap-card--ember');
+  expect(document.querySelector('.ui-hero .ui-hero-lead').textContent).toMatch(/^#\d+ of \d+ runners?$/);
+  // Without a share target the page says so in place of the bar; with one, Share sits in the bar.
+  await waitFor(() => expect(document.querySelector('.ui-action-bar .ui-button, .share-unavailable')).toBeTruthy());
+  const share = screen.queryByRole('button', { name: /Share season card/ });
+  if (share) expect(share.closest('.ui-action-bar')).toBeTruthy();
 });

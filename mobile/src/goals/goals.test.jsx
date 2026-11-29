@@ -67,7 +67,7 @@ it('goals: first-time empty state suggests one goal and saves it optimistically'
   expect(screen.getByRole('button', { name: 'Archive weekly distance goal' })).toBeDisabled();
   await act(async () => release());
   await waitFor(() => expect(list.querySelector('li')).not.toHaveAttribute('aria-busy'));
-  expect(screen.getByText(/0\.0 km of 10\.0 km/)).toBeVisible();
+  expect(within(list).getByText(/0\.0 km of 10\.0 km/)).toBeVisible();
 });
 
 it('goals: a failed save is rolled back and can be retried with the same values', async () => {
@@ -149,4 +149,21 @@ it('goals: an already-celebrated goal stays quiet', async () => {
   mount({ 'GET /api/me/goals': { goals: [done], nextCursor: null } });
   expect(await screen.findByText('Reached')).toBeVisible();
   expect(screen.queryByText('Well run.', { exact: false })).toBeNull();
+});
+
+it('goals design pass: the featured goal is the hero figure and New goal sits in the bottom action bar', async () => {
+  const { user } = mount({ 'GET /api/me/goals': { goals: [goal()], nextCursor: null } });
+  const hero = (await screen.findByRole('heading', { level: 1, name: 'Goals' })).closest('.ui-hero');
+  await waitFor(() => expect(hero.querySelector('.ui-hero-value .sr-only')).toHaveTextContent('25')); expect(hero).toHaveTextContent('%'); expect(hero).toHaveTextContent('Weekly distance');
+  const bar = document.querySelector('.ui-action-bar');
+  await user.click(within(bar).getByRole('button', { name: 'New goal' }));
+  expect(screen.getByRole('dialog', { name: 'New goal' })).toBeVisible();
+});
+it('goals design pass: the empty state puts both first-goal choices in the action bar, offline explains why', async () => {
+  Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+  mount({ 'GET /api/me/goals': { goals: [], nextCursor: null } });
+  const bar = await waitFor(() => { const node = document.querySelector('.ui-action-bar'); if (!node) throw Error('no bar'); return node; });
+  expect(within(bar).getByRole('button', { name: 'Set 10 km a week' })).toBeDisabled();
+  expect(within(bar).getByRole('status')).toHaveTextContent('Connect to change your goals.');
+  delete navigator.onLine;
 });

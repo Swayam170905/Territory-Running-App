@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { useAuth } from '../auth/context.jsx';
-import { Avatar, Button, Card, CountUp, Dialog, EmptyState, ErrorState, ListRow, Section, Sheet, Skeleton, useToast } from '../ui/index.jsx';
+import { ActionBar, Avatar, Button, Dialog, EmptyState, ErrorState, Hero, HeroFigure, ListRow, Section, Sheet, Skeleton, Stat, StatRow, useToast } from '../ui/index.jsx';
 import { KudosButton } from '../social/kudos.jsx';
 const CommentsSheet = lazy(() => import('../social/comments.jsx').then(m => ({ default: m.CommentsSheet })));
 const ReportSheet = lazy(() => import('../social/report.jsx').then(m => ({ default: m.ReportSheet })));
@@ -27,12 +27,12 @@ function CardMenu({ run, onClose }) {
   };
   return <>{!dialog && <Sheet title="Run options" onClose={() => onClose(false)}><div className="stack">
     <Button variant="secondary" block onClick={() => setDialog('report')}>Report this run</Button>
-    <Button variant="destructive" block onClick={() => setDialog('block')}>Block {run.runner.displayName}</Button>
+    <Button variant="danger" block onClick={() => setDialog('block')}>Block {run.runner.displayName}</Button>
     <Button variant="ghost" block onClick={() => onClose(false)}>Cancel</Button></div></Sheet>}
     {dialog === 'report' && <Suspense fallback={null}><ReportSheet targetType="RUN" targetId={run.id} onClose={() => onClose(false)}/></Suspense>}
     {dialog === 'block' && <Dialog title={`Block ${run.runner.displayName}?`} onClose={() => setDialog(null)}>
       <p>You will no longer see each other’s runs, kudos or comments. Any follow between you ends. You can unblock in Privacy.</p>
-      <Button variant="destructive" block onClick={block}>Block runner</Button><Button variant="secondary" block onClick={() => setDialog(null)}>Cancel</Button></Dialog>}</>;
+      <Button variant="danger" block onClick={block}>Block runner</Button><Button variant="secondary" block onClick={() => setDialog(null)}>Cancel</Button></Dialog>}</>;
 }
 
 // Feed card: route preview and hexes won lead, then who and when, the stats, and the reactions row.
@@ -95,7 +95,7 @@ export function todayStatus(streak, now = new Date()) {
   return streak.current > 0 ? `Run today to keep your ${streak.current}-day streak.` : 'No run yet today.';
 }
 
-// Territory numbers inside the hero. One big figure (hexes held), two supporting ones.
+// Territory numbers inside the Home hero. One big figure (hexes held), two supporting stats.
 function HeroTerritory() {
   const { auth } = useAuth(), load = useCallback(() => auth.api.request('/api/territory/me?limit=200'), [auth]), data = useResource(load), v = data.value;
   if (data.phase === 'loading' && !v) return <Skeleton shape="stat" lines={2} label="Loading your territory…"/>;
@@ -104,21 +104,13 @@ function HeroTerritory() {
   const weekAgo = Date.now() - 7 * 86400000, complete = !v.nextCursor;
   const gained = complete ? v.hexes.filter(h => +new Date(h.claimedAt) >= weekAgo).length : null;
   const cooling = complete ? v.hexes.filter(h => h.onCooldown).length : null;
-  return <dl className="home-hero-stats" aria-label="Territory snapshot">
-    <div className="home-hero-main"><dt>Hexes held</dt><dd><CountUp value={v.count}/></dd></div>
-    {gained !== null && <div><dt>Gained this week</dt><dd>{gained > 0 ? `+${gained}` : '0'}</dd></div>}
-    {cooling !== null && <div><dt>Protected now</dt><dd>{cooling}</dd></div>}
-  </dl>;
-}
-
-// Home hero: today's status, the territory figure and the one primary action.
-function HomeHero({ status }) {
-  return <Card className="home-hero" aria-labelledby="home-hero-title">
-    <h2 id="home-hero-title" className="sr-only">Your territory</h2>
-    {status && <p className="home-hero-status">{status}</p>}
-    <HeroTerritory/>
-    <div className="home-hero-actions"><Button to="/run" block>Start run</Button><Button to="/map" variant="ghost" block>Open territory map</Button></div>
-  </Card>;
+  return <div className="home-territory" aria-label="Territory snapshot" role="group">
+    <HeroFigure value={v.count} count label="Hexes held"/>
+    {(gained !== null || cooling !== null) && <StatRow label="This week" className="home-hero-stats">
+      {gained !== null && <Stat value={gained > 0 ? `+${gained}` : '0'} label="Gained this week"/>}
+      {cooling !== null && <Stat value={cooling} label="Protected now"/>}
+    </StatRow>}
+  </div>;
 }
 
 function WeekChart({ onStatus }) {
@@ -135,18 +127,19 @@ function WeekChart({ onStatus }) {
 
 export function HomePage() {
   const { state } = useAuth(), unread = useUnread().count, [streak, setStreak] = useState(null), onStatus = useCallback(s => setStreak(s), []);
-  return <section className="home-page">
-    <div className="home-top">
-      <div><p className="eyebrow">{greeting()}</p><h1><bdi>{state.user.displayName}</bdi></h1></div>
-      <div className="home-actions">
+  const status = todayStatus(streak);
+  return <><section className="home-page">
+    <Hero tone="accent" className="home-hero" eyebrow={greeting()} title={<bdi>{state.user.displayName}</bdi>} lead={status || undefined}
+      aside={<div className="home-actions">
         <Link className="home-bell" to="/notifications" aria-label={unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'}><Icon name="bell"/>{unread > 0 && <span className="tab-badge" aria-hidden="true">{unread > 9 ? '9+' : unread}</span>}</Link>
         <Link className="home-avatar" to="/you" aria-label="Open your profile"><Avatar id={state.user.avatarId || 0} color={state.user.avatarColor} size={40}/></Link>
-      </div>
-    </div>
-    <HomeHero status={todayStatus(streak)}/>
+      </div>}>
+      <HeroTerritory/>
+    </Hero>
     <HomeGoals/>
     <WeekChart onStatus={onStatus}/>
     <Section className="home-recap"><ListRow to="/recap" icon="share" label="Your recap" subtitle="Week and year, ready to share"/></Section>
     <Section plain title="From runners you follow"><Feed/></Section>
-  </section>;
+  </section>
+  <ActionBar><Button to="/map" variant="secondary">Territory map</Button><Button to="/run">Start run</Button></ActionBar></>;
 }

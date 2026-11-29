@@ -78,3 +78,11 @@ it('android share writes the image to cache, shares it and always cleans up',asy
   expect(await shareRecap({base64:'QUJD',text:'hi'},{platform:'web',nav})).toBe(true);expect(nav.share).toHaveBeenCalledWith(expect.objectContaining({text:'hi'}));
   await expect(shareRecap({base64:'QUJD',text:'hi'},{platform:'web',nav:{}})).rejects.toThrow('SHARE_UNAVAILABLE');
 });
+it('recap design pass: the card sits in the hero and Share is in the bottom action bar',async()=>{
+  vi.stubGlobal('navigator',{...globalThis.navigator,share:vi.fn()});
+  mount(()=>week);
+  const figure=await screen.findByRole('figure',{name:/My week in territory/});
+  expect(figure.closest('.ui-hero')).toContainElement(screen.getByRole('heading',{level:1,name:'Recap'}));
+  expect((await screen.findByRole('button',{name:/Share recap/})).closest('.ui-action-bar')).toBeTruthy();
+  vi.unstubAllGlobals();
+});

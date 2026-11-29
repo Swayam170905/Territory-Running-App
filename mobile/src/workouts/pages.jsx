@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
-import { Button, Card, Dialog, EmptyState, Icon, InlineNotice, Segmented, TextField, useToast } from '../ui/index.jsx';
+import { ActionBar, Button, Card, Dialog, EmptyState, Icon, InlineNotice, SegmentedControl, TextField, useToast } from '../ui/index.jsx';
 import { runSetup, useRunSetup } from '../runs/setup.js';
 import { deleteWorkout, findWorkout, saveWorkout, useWorkouts } from './store.js';
 import { LIMITS, expandSteps, formatDistance, formatDuration, formatStep, parseStepValue, summary } from './model.js';
@@ -14,7 +14,7 @@ export function IntervalsPage({ store, setup = runSetup }) {
   const templates = useWorkouts(store), chosen = useRunSetup(setup), [confirm, setConfirm] = useState(null), show = useToast();
   const writable = storageWritable();
   const choose = id => { setup.update({ workoutId: chosen.workoutId === id ? null : id }); show?.(chosen.workoutId === id ? 'Workout removed from your next run.' : 'Workout set for your next run.'); };
-  return <section className="intervals-page"><h1>Interval workouts</h1>
+  return <><section className="intervals-page"><h1>Interval workouts</h1>
     {!writable && <InlineNotice error>{NOT_SAVED}</InlineNotice>}
     {templates.length === 0 ? <EmptyState title="No workouts yet" action={<Button to="/workout/intervals/new"><Icon name="plus" width="18" height="18"/>Build a workout</Button>}>
       Repeat a fast stretch by time or distance, with easy recovery in between. Your phone speaks each step as it starts.</EmptyState> : <>
@@ -27,16 +27,16 @@ export function IntervalsPage({ store, setup = runSetup }) {
           <Button variant="ghost" size="sm" aria-label={`Delete ${t.name}`} onClick={() => setConfirm(t)}>Delete</Button>
         </div>
       </Card></li>)}</ul>
-      <Button block to="/workout/intervals/new" disabled={templates.length >= LIMITS.maxTemplates}><Icon name="plus" width="18" height="18"/>New workout</Button>
       {templates.length >= LIMITS.maxTemplates && <p className="small">You can keep {LIMITS.maxTemplates} workouts. Delete one to add another.</p>}
     </>}
     <p className="small">Workouts are saved on this phone and work offline. Pausing freezes the current step; Resume continues it.</p>
     {confirm && <Dialog title="Delete this workout?" onClose={() => setConfirm(null)}>
       <p>“{confirm.name}” is removed from this phone. Runs you already recorded are not affected.</p>
-      <Button variant="destructive" block onClick={() => { deleteWorkout(confirm.id, store); if (chosen.workoutId === confirm.id) setup.update({ workoutId: null }); setConfirm(null); show?.('Workout deleted.'); }}>Delete workout</Button>
+      <Button variant="danger" block onClick={() => { deleteWorkout(confirm.id, store); if (chosen.workoutId === confirm.id) setup.update({ workoutId: null }); setConfirm(null); show?.('Workout deleted.'); }}>Delete workout</Button>
       <Button variant="secondary" block onClick={() => setConfirm(null)}>Keep it</Button>
     </Dialog>}
-  </section>;
+  </section>
+  {templates.length > 0 && <ActionBar><Button block to="/workout/intervals/new" disabled={templates.length >= LIMITS.maxTemplates}><Icon name="plus" width="18" height="18"/>New workout</Button></ActionBar>}</>;
 }
 
 const KIND_OPTIONS = [{ value: 'time', label: 'Time' }, { value: 'distance', label: 'Distance' }];
@@ -47,7 +47,7 @@ const DEFAULTS = { name: '', repeats: 6, work: { kind: 'distance', text: '400' }
 
 function StepField({ legend, value, onChange, optional = false, error }) {
   return <fieldset className="step-field"><legend>{legend}</legend>
-    <Segmented label={`${legend}: type`} options={optional ? OPTIONAL_OPTIONS : KIND_OPTIONS} value={value.kind} onChange={kind => onChange({ kind, text: kind === value.kind ? value.text : kind === 'time' ? '1:00' : kind === 'distance' ? '400' : '' })}/>
+    <SegmentedControl label={`${legend}: type`} options={optional ? OPTIONAL_OPTIONS : KIND_OPTIONS} value={value.kind} onChange={kind => onChange({ kind, text: kind === value.kind ? value.text : kind === 'time' ? '1:00' : kind === 'distance' ? '400' : '' })}/>
     {value.kind !== 'none' && <TextField label={value.kind === 'time' ? 'Duration (m:ss)' : 'Distance (metres, or km like 1.5km)'} inputMode={value.kind === 'time' ? 'numeric' : 'decimal'} autoComplete="off"
       value={value.text} maxLength={9} error={error} onChange={e => onChange({ ...value, text: e.target.value })}/>}
     {value.kind === 'none' && error && <p className="field-help error-text" role="alert">{error}</p>}
@@ -96,7 +96,7 @@ export function IntervalBuilderPage({ store }) {
       <StepField legend="Recovery between intervals" optional value={form.recovery} error={errors.recovery} onChange={v => set('recovery', v)}/>
       <StepField legend="Cool-down" optional value={form.cooldown} error={errors.cooldown} onChange={v => set('cooldown', v)}/>
       {preview && <p className="small interval-total" role="status">{preview.length} steps{total.time ? ` · ${formatDuration(total.time)} timed` : ''}{total.dist ? ` · ${formatDistance(total.dist)} measured` : ''}. First: {formatStep(preview[0])}.</p>}
-      <div className="interval-form-actions"><Button type="submit" block>Save workout</Button><Button variant="ghost" block to="/workout/intervals">Cancel</Button></div>
+      <ActionBar className="interval-form-actions"><Button variant="secondary" block to="/workout/intervals">Cancel</Button><Button type="submit" block>Save workout</Button></ActionBar>
     </form>
   </section>;
 }

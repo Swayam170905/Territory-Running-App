@@ -92,3 +92,14 @@ it('edit run: no gear shows a link instead of a dead picker', async () => {
   expect(link).toHaveAttribute('href', '/you/gear');
   expect(within(link.parentElement).getByText(/Track shoe mileage/)).toBeVisible();
 });
+
+it('gear design pass: the pair in use is the hero figure, the item sheet leads with its distance, Add shoes is at the bottom', async () => {
+  const { user } = mount({ 'GET /api/me/gear': { gear: [shoe({ id: 'a', name: 'Near', distanceM: 700000 })] } });
+  const hero = (await screen.findByText('on Near')).closest('.ui-hero');
+  expect(hero).toHaveTextContent('700 km'); expect(hero).toHaveTextContent('on Near');
+  expect(document.querySelector('.ui-action-bar')).toContainElement(screen.getByRole('button', { name: 'Add shoes' }));
+  await user.click(screen.getByRole('button', { name: /^Near\./ }));
+  const sheet = screen.getByRole('dialog', { name: 'Near' });
+  expect(sheet.querySelector('.gear-item-hero .ui-hero-figure')).toHaveTextContent('700 km');
+  expect(within(sheet).getByRole('progressbar', { name: 'Near mileage' })).toBeTruthy();
+});

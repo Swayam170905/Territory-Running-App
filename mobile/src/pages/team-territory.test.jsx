@@ -18,7 +18,7 @@ it('TEAM-TERRITORY shows team hexes this season, members and the team board', as
   const request = mount({ season, team: { id: 't1', name: 'Pine Pack', colorHex: '#3d7a5c', hexes: 57, rank: 2 },
     members: [{ id: 'u1', displayName: 'You', hexes: 40, isMe: true }, { id: 'u2', displayName: 'Asha', hexes: 17, isMe: false }],
     board: [{ rank: 1, id: 't9', name: 'Lake Runners', colorHex: '#6f86a6', hexes: 90, members: 5, isMine: false }, { rank: 2, id: 't1', name: 'Pine Pack', colorHex: '#3d7a5c', hexes: 57, members: 2, isMine: true }] });
-  expect(await screen.findByText('Team hexes this season')).toBeTruthy();
+  expect(await screen.findByText('Team rank')).toBeTruthy(); expect(screen.getByRole('heading', { level: 1, name: 'Team territory' })).toBeTruthy();
   expect(request).toHaveBeenCalledWith('/api/teams/me/territory');
   expect(screen.getAllByText('57')).toHaveLength(2); expect(screen.getAllByText('#2').length).toBeGreaterThan(0);
   expect(screen.getByText('17 hexes this season')).toBeTruthy(); expect(screen.getByText('Lake Runners')).toBeTruthy();

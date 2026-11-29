@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { useAuth } from '../auth/context.jsx';
-import { Avatar, Banner, Button, Card, EmptyState, ErrorState, Icon, Section, Segmented, Skeleton, useToast } from '../ui/index.jsx';
+import { ActionBar, Avatar, Banner, Button, Card, EmptyState, ErrorState, Icon, Progress, Section, SegmentedControl, Skeleton, useToast } from '../ui/index.jsx';
 import { useResource } from '../pages/use-resource.js';
 import { useUnits } from '../stats/pages.jsx';
 import { errText, useOnline } from '../social/shared.js';
@@ -9,7 +9,7 @@ import { METRIC_NOUN, percentOf, valueLabel, whenLabel } from './format.js';
 import './challenges.css';
 
 export function ProgressBar({ percent, label }) {
-  return <div className="challenge-bar" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}><span style={{ width: `${percent}%` }}/></div>;
+  return <Progress className="challenge-bar" value={percent} label={label}/>;
 }
 
 function ChallengeCard({ c, units }) {
@@ -29,7 +29,7 @@ export function ChallengesList() {
   const load = useCallback(() => auth.api.request(`/api/challenges?status=${tab}`), [auth, tab]), data = useResource(load);
   const items = data.value?.challenges || [];
   return <div className="community-section">
-    <Segmented label="Challenge list" options={[{ value: 'current', label: 'Open' }, { value: 'past', label: 'Finished' }]} value={tab} onChange={setTab}/>
+    <SegmentedControl label="Challenge list" options={[{ value: 'current', label: 'Open' }, { value: 'past', label: 'Finished' }]} value={tab} onChange={setTab}/>
     {data.phase === 'loading' && !data.value && <Skeleton shape="row" lines={3} label="Loading challenges…"/>}
     {data.phase === 'error' && !data.value && <ErrorState onRetry={data.reload}>{data.error}</ErrorState>}
     {data.phase === 'error' && data.value && <Banner tone="error" action="Retry" onAction={data.reload}>{data.error}</Banner>}
@@ -90,7 +90,7 @@ export function ChallengeDetailPage() {
     {data.phase === 'loading' && <Skeleton lines={4} label="Loading challenge…"/>}
     {data.phase === 'error' && <ErrorState onRetry={data.reload}>{data.error}</ErrorState>}</section>;
   const pct = c.completed ? 100 : percentOf(c.progress, c.targetValue), ended = c.status === 'ENDED';
-  return <section className="community-page challenge-detail">
+  return <><section className="community-page challenge-detail">
     <h1 dir="auto">{c.title}</h1>
     <p className="small challenge-meta"><span>{whenLabel(c)}</span><span>{c.participantCount} {c.participantCount === 1 ? 'runner' : 'runners'}{c.teamOnly ? ` · ${c.teamName ? `Team ${c.teamName}` : 'Team only'}` : ''}</span></p>
     {!online && <Banner tone="error">You are offline. Joining needs a connection.</Banner>}
@@ -103,9 +103,9 @@ export function ChallengeDetailPage() {
             <p className="small">{ended ? `Ended at ${pct}% of the goal.` : `${pct}% done`}</p></>
             : <p className="small">{ended ? 'This challenge has ended.' : c.status === 'UPCOMING' ? 'Join now. Runs count from the start date.' : 'Join to track your progress. Valid runs since the start already count.'}</p>}</>}
       {c.completed && <ProgressBar percent={100} label="Your progress"/>}
-      {!ended && !c.joined && <Button block loading={busy} disabled={!online} reason={!online ? 'Connect to join.' : undefined} onClick={() => act('join')}>Join challenge</Button>}
       {!ended && c.joined && !c.completed && <Button block variant="secondary" loading={busy} disabled={!online} onClick={() => act('leave')}>Leave challenge</Button>}
     </Card>
     <Board id={id} challenge={c} units={units} version={version}/>
-  </section>;
+  </section>
+  {!ended && !c.joined && <ActionBar note={!online ? 'Connect to join.' : undefined}><Button block loading={busy} disabled={!online} onClick={() => act('join')}>Join challenge</Button></ActionBar>}</>;
 }

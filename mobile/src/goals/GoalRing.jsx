@@ -1,19 +1,16 @@
 import { Link } from 'react-router';
-import { CountUp, Icon, ListRow, Skeleton } from '../ui/index.jsx';
+import { CountUp, Icon, ListRow, Progress, Skeleton } from '../ui/index.jsx';
 import { useUnits } from '../stats/pages.jsx';
 import { featuredGoal, goalName, goalPercent, goalSummary, goalWhen, progressText } from './format.js';
 import { useGoals } from './use-goals.js';
 import './goals.css';
 
-// Progress ring. Name and numbers live in `label` (role=progressbar); the centre is decorative.
+// Goal progress on the shared Progress ring. Name and numbers live in `label`; the centre is decorative.
 export function GoalRing({ goal, size = 64, label }) {
-  const pct = goalPercent(goal), r = 20, c = 2 * Math.PI * r;
-  return <div className={`goal-ring${goal.completed ? ' is-complete' : ''}`} style={{ width: size, height: size }}
-    role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={goal.completed ? 100 : pct}>
-    <svg viewBox="0 0 48 48" aria-hidden="true"><circle className="goal-ring-track" cx="24" cy="24" r={r}/>
-      <circle className="goal-ring-fill" cx="24" cy="24" r={r} strokeDasharray={c} strokeDashoffset={c * (1 - (goal.completed ? 100 : pct) / 100)} transform="rotate(-90 24 24)"/></svg>
-    <span className="goal-ring-centre" aria-hidden="true">{goal.completed ? <Icon name="check"/> : <><CountUp value={pct}/><small>%</small></>}</span>
-  </div>;
+  const pct = goal.completed ? 100 : goalPercent(goal);
+  return <Progress variant="ring" className={`goal-ring${goal.completed ? ' is-complete' : ''}`} size={size} value={pct} label={label}>
+    {goal.completed ? <Icon name="check"/> : <><CountUp value={pct}/><small>%</small></>}
+  </Progress>;
 }
 
 // Home: one calm card under the Start hero. Never a primary button (the hero owns that).

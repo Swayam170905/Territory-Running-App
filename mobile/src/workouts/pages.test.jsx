@@ -56,3 +56,12 @@ it('WORKOUT-UI edit keeps the id; a missing id shows a not-found state', async (
   unmount(); mount('/workout/intervals/w-missing00');
   expect(screen.getByText('This workout is gone')).toBeTruthy();
 });
+
+it('WORKOUT-UI design pass: New workout and Save workout sit in bottom action bars', async () => {
+  saveWorkout({ name: 'Hills', repeats: 4, work: { kind: 'time', value: 60 }, recovery: { kind: 'time', value: 60 } });
+  const view = mount('/workout/intervals');
+  expect(screen.getByRole('link', { name: 'New workout' }).closest('.ui-action-bar')).toBeTruthy();
+  view.unmount(); mount('/workout/intervals/new');
+  const save = screen.getByRole('button', { name: 'Save workout' });
+  expect(save.closest('.ui-action-bar')).toBeTruthy(); expect(save.closest('form')).toBeTruthy();
+});

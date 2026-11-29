@@ -10,15 +10,13 @@
 .gear-card-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-2); }
 .gear-card-title strong { color: var(--text); font-weight: 600; overflow-wrap: anywhere; }
 .gear-card-title .small, .gear-card-text { color: var(--text-2); font-variant-numeric: tabular-nums; }
-.gear-tag { padding: 2px var(--sp-2); border: 1px solid var(--line); border-radius: 999px; color: var(--text-2); }
-.gear-bar { height: 8px; border-radius: 999px; background: var(--line); overflow: hidden; }
-.gear-bar span { display: block; height: 100%; border-radius: 999px; background: var(--accent); }
-.gear-bar.is-soon span { background: var(--warn); }
-.gear-bar.is-over span { background: var(--danger); }
-.gear-warn { display: inline-flex; align-items: center; gap: var(--sp-2); font-weight: 600; color: var(--warn-text, var(--text)); }
-.gear-warn.is-over { color: var(--danger-text, var(--text)); }
+.gear-tag { padding: 2px var(--sp-2); border: 1px solid var(--line); border-radius: var(--r-pill); color: var(--text-2); }
+.gear-warn { display: inline-flex; align-items: center; gap: var(--sp-2); font-weight: 600; color: var(--warn); }
+.gear-warn.is-over { color: var(--danger-text); }
 .gear-warn svg { width: 16px; height: 16px; flex: 0 0 auto; }
 .gear-note { color: var(--text-2); margin-top: var(--sp-3); }
+.gear-item-hero { display: grid; gap: var(--sp-3); margin-bottom: var(--sp-4); }
+.gear-item-hero .ui-hero-value { color: var(--accent); }
 .gear-form { display: grid; gap: var(--sp-4); }
 .gear-form-actions { display: grid; gap: var(--sp-3); width: 100%; margin-top: var(--sp-3); }
 .shoe-picker { display: grid; gap: var(--sp-2); }

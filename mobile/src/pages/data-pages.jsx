@@ -88,10 +88,10 @@ export function DeletePage() {
         {methods.value.identities.some(r=>r.provider==='PASSWORD')&&methods.value.identities.some(r=>r.provider==='GOOGLE')&&<><label htmlFor="deleteMethod">Confirm with</label><select id="deleteMethod" value={method} onChange={e=>setMethod(e.target.value)}><option value="password">Password</option><option value="google">Fresh Google sign-in</option></select></>}
         {methods.value.identities.some(r=>r.provider==='PASSWORD')&&method==='password'?<TextField id="deletePassword" label="Password" error={fieldErrors.password} name="password" type="password" autoComplete="current-password"/>:<p>A fresh native Google account picker opens after you confirm. Choose the Google account linked to this account.</p>}
         <TextField id="confirmation" label="Type DELETE" error={fieldErrors.confirmation} name="confirmation" autoComplete="off" autoCapitalize="characters" spellCheck={false}/>
-        <Button variant="destructive" type="submit">{busy?'Deleting…':'Delete my account'}</Button>
+        <Button variant="danger" type="submit">{busy?'Deleting…':'Delete my account'}</Button>
       </>}
     </fieldset></form>}{stage==='unsent'&&<Dialog title="Erase unsent data too?" onClose={()=>{setRequest(null);setStage('form');}}><p>There is encrypted unsent data on this phone. Deleting this account also permanently erases that data. It cannot be recovered.</p>
-      <Button variant="destructive" disabled={busy} onClick={()=>finish({...request,eraseUnsent:true})}>{busy?'Deleting…':'Yes, erase unsent data and delete account'}</Button>
+      <Button variant="danger" disabled={busy} onClick={()=>finish({...request,eraseUnsent:true})}>{busy?'Deleting…':'Yes, erase unsent data and delete account'}</Button>
       <Button variant="secondary" disabled={busy} onClick={()=>{setRequest(null);setStage('form');}}>Keep account and data</Button>
     </Dialog>}<Notice error>{error}</Notice></SettingsFrame>;
 }

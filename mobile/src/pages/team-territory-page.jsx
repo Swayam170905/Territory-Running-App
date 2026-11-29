@@ -1,6 +1,6 @@
 import { useCallback } from 'react';
 import { useAuth } from '../auth/context.jsx';
-import { Button, EmptyState, ErrorState, Section, Skeleton, StatGrid, StatTile } from '../ui/index.jsx';
+import { Button, EmptyState, ErrorState, Hero, Section, Skeleton, Stat, StatRow } from '../ui/index.jsx';
 import { useResource } from './use-resource.js';
 import { Person } from './community-pages.jsx';
 
@@ -9,17 +9,17 @@ import { Person } from './community-pages.jsx';
 export function TeamTerritoryPage() {
   const { auth } = useAuth(), load = useCallback(() => auth.api.request('/api/teams/me/territory'), [auth]), data = useResource(load), v = data.value;
   const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
-  return <section className="team-territory"><h1>Team territory</h1>
+  const season = v?.season;
+  return <section className="team-territory"><Hero title="Team territory" tone="accent" large={!season}
+    value={season ? v.team.hexes : undefined} count unit={season ? (v.team.hexes === 1 ? 'hex' : 'hexes') : undefined}
+    label={season ? <><strong dir="auto" className="team-name" style={{ '--team': v.team.colorHex }}>{v.team.name}</strong> this season</> : undefined}>
+    {season && <StatRow label="Team standing"><Stat value={v.team.rank ? `#${v.team.rank}` : '—'} label="Team rank"/><Stat value={season.daysLeft} label={`${season.daysLeft === 1 ? 'day' : 'days'} left in ${season.name}`}/></StatRow>}
+  </Hero>
     {data.phase === 'loading' && !v && <Skeleton label="Loading team territory…"/>}
     {data.phase === 'error' && !v && (data.status === 404 ? <EmptyState title="No team yet" action={<Button to="/community">Find a team</Button>}>Join or create a team on the Community tab, then your shared territory shows here.</EmptyState>
       : <ErrorState onRetry={data.reload}>{offline ? 'You are offline. Team territory needs a connection.' : data.error}</ErrorState>)}
     {v && !v.season && <EmptyState title="No season is running">Team territory counts the cells your members claim during a season. It starts again with the next season.</EmptyState>}
     {v && v.season && <>
-      <p className="page-lead"><strong dir="auto" className="team-name" style={{ '--team': v.team.colorHex }}>{v.team.name}</strong> · {v.season.name}, {v.season.daysLeft} {v.season.daysLeft === 1 ? 'day' : 'days'} left</p>
-      <StatGrid aria-label="Team territory this season">
-        <StatTile label="Team hexes this season" value={v.team.hexes} count/>
-        <StatTile label="Team rank" value={v.team.rank ? `#${v.team.rank}` : '—'}/>
-      </StatGrid>
       <Section title="Who holds it">{v.members.length === 0 ? <p className="small">No ranked members yet.</p>
         : <ul className="person-list">{v.members.map((m, i) => <Person key={m.id || `m${i}`} person={m} mine={m.isMe} sub={`${m.hexes} ${m.hexes === 1 ? 'hex' : 'hexes'} this season`}/>)}</ul>}
         <p className="small">Members hidden from leaderboards are not counted or listed. Private profiles show as “Runner”.</p></Section>

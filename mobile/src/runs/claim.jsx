@@ -1,20 +1,23 @@
 import {useCallback} from 'react';
 import {useAuth} from '../auth/context.jsx';
 import {useResource} from '../pages/use-resource.js';
-import {ErrorState,InlineNotice,Skeleton,StatGrid,StatTile} from '../ui/index.jsx';
+import {ErrorState,Hero,InlineNotice,Skeleton,StatGrid,StatTile} from '../ui/index.jsx';
 import {CountUp} from '../ui/motion.jsx';
 import {claimTiles,flagText,nextStepText,verdictText} from './format.js';
 
 // Server-validated territory outcome for one finished run. Counts come from
 // GET /api/runs/:id/claim, which derives them from run_hexes/hex_ownership.
-export function ClaimResult({runId}){
+// title (run summary only) puts the page h1 and the "+N hexes" figure in the shared Hero.
+export function ClaimResult({runId,title}){
  const {auth}=useAuth(),load=useCallback(()=>auth.api.request(`/api/runs/${runId}/claim`),[auth,runId]),data=useResource(load),result=data.value;
- if(data.phase==='loading'&&!result)return <Skeleton label="Checking your territory…"/>;
- if(data.phase==='error'&&!result)return <ErrorState onRetry={data.reload}>{data.error}</ErrorState>;
- if(!result)return null;
- const claimed=result.status==='VALID';
+ const hero=(children,lead)=>title?<Hero title={title} tone="accent" lead={lead}>{children}</Hero>:children;
+ if(data.phase==='loading'&&!result)return hero(<Skeleton label="Checking your territory…"/>);
+ if(data.phase==='error'&&!result)return hero(<ErrorState onRetry={data.reload}>{data.error}</ErrorState>);
+ if(!result)return title?<Hero title={title}/>:null;
+ const claimed=result.status==='VALID',won=claimed&&result.claim.claimed>0;
+ const figure=won&&<p className="claim-hero" aria-hidden="true"><span className="claim-hero-num">+<CountUp value={result.claim.claimed}/></span><span className="claim-hero-unit">{result.claim.claimed===1?'hex':'hexes'}</span></p>;
  return <section className="claim-result" aria-label="Territory result">
-  {claimed&&result.claim.claimed>0&&<p className="claim-hero" aria-hidden="true"><span className="claim-hero-num">+<CountUp value={result.claim.claimed}/></span><span className="claim-hero-unit">{result.claim.claimed===1?'hex':'hexes'}</span></p>}
+  {title?<Hero title={title} tone="accent">{figure}</Hero>:figure}
   <h2>{verdictText(result)}</h2>
   {claimed&&<StatGrid className="claim-grid">{claimTiles(result.claim).map(tile=><StatTile key={tile.key} className={`claim-tile claim-tile--${tile.key}`} tone={tile.key==='lost'?'danger':tile.key==='claimed'||tile.key==='held'?'accent':undefined} label={tile.label} value={tile.value} count/>)}</StatGrid>}
   {claimed&&result.claim.onCooldown>0&&<p className="small">{result.claim.onCooldown} cells belong to a runner whose cooldown has not ended.</p>}

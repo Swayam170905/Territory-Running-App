@@ -120,3 +120,16 @@ it('PRIV-05 withdrawal is offered only while location consent is on',async()=>{
   expect(await screen.findByText(/Location consent is off/)).toBeVisible();
   expect(screen.queryByRole('button',{name:'Withdraw location consent'})).toBeNull();
 });
+it('profile design pass: the You hero stays while loading or failing, the name becomes the hero once loaded, Save sits in the action bar',async()=>{
+  let fail=true;
+  const {user}=setup(ProfilePage,async(_url,options)=>{if(fail)throw new ApiError('Cannot reach the server.',{status:0});return options?.method==='PATCH'?{profile}:own();});
+  expect(screen.getByRole('heading',{level:1,name:'You'})).toBeTruthy();
+  const retry=await screen.findByRole('button',{name:'Try again'});
+  expect(screen.getByRole('heading',{level:1,name:'You'})).toBeTruthy();
+  fail=false;await user.click(retry);
+  const name=await screen.findByRole('heading',{level:1,name:'Trail Runner'});
+  expect(name.closest('.ui-hero')).toBeTruthy();expect(screen.getAllByRole('heading',{level:1})).toHaveLength(1);
+  expect(await screen.findByText('Territory held')).toBeTruthy();
+  await user.click(screen.getByRole('button',{name:/^Bio/}));screen.getByLabelText('Bio',{exact:true}).value='Hills';await user.click(screen.getByRole('button',{name:'Done',exact:true}));
+  expect(screen.getByRole('button',{name:/^Save/}).closest('.ui-action-bar')).toBeTruthy();
+});

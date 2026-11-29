@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../auth/context.jsx';
 import { Icon, useToast } from '../ui/index.jsx';
-import { tap } from '../ui/haptics.js';
+import { haptic } from '../ui/haptics.js';
 import { countLabel, errText } from './shared.js';
 import './social.css';
 
@@ -15,7 +15,7 @@ export function KudosButton({ runId, social, own = false, onChange }) {
   if (own || !runId) return <span className="social-count"><Icon name="heart"/>{countLabel(view.count, 'kudos', 'kudos')}</span>;
   const toggle = async () => {
     if (busy.current) return;
-    busy.current = true; tap('light');
+    busy.current = true; haptic('light');
     const before = view, next = { gave: !before.gave, count: Math.max(0, before.count + (before.gave ? -1 : 1)) };
     setView(next);
     try {

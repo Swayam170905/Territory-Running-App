@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { tap } from './haptics.js';
+import { haptic } from './haptics.js';
 
 export function prefersReducedMotion() {
   try { return Boolean(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches); } catch { return false; }
@@ -38,7 +38,7 @@ export function HoldButton({ children, onComplete, hold = 1000, hint = 'Hold to 
   const start = () => {
     if (disabled || timer.current) return;
     done.current = false; setHolding(true);
-    timer.current = setTimeout(() => { timer.current = null; done.current = true; setHolding(false); tap('confirm'); onComplete?.(); }, hold);
+    timer.current = setTimeout(() => { timer.current = null; done.current = true; setHolding(false); haptic('success'); onComplete?.(); }, hold);
   };
   useEffect(() => () => clearTimeout(timer.current), []);
   return <button type="button" className={`ui-hold ${holding ? 'ui-hold--active' : ''} ${className}`} disabled={disabled} aria-describedby={undefined} aria-label={typeof children === 'string' ? `${children}. ${hint}` : hint}

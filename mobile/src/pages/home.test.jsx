@@ -46,3 +46,15 @@ describe('Home', () => {
     expect(todayStatus(null, now)).toBe('');
   });
 });
+
+describe('Home design pass', () => {
+  it('the name is the hero h1, hexes held is the hero figure, and Start run sits in the bottom action bar', async () => {
+    mount(route({ '/territory/me': { count: 12, nextCursor: null, hexes: [] }, '/stats/overview': { bucket: 'day', series, totals: { runs: 0, distanceM: 0, durationS: 0 }, streak: null }, '/community/feed': { runs: [], nextCursor: null } }));
+    expect(screen.getByRole('heading', { level: 1, name: 'Mira' }).closest('.ui-hero')).toHaveClass('ui-hero--accent');
+    expect((await screen.findByText('Hexes held')).closest('.ui-hero')).toBeTruthy();
+    const bar = document.querySelector('.ui-action-bar');
+    expect(bar).toContainElement(screen.getByRole('link', { name: 'Start run' }));
+    expect(bar).toContainElement(screen.getByRole('link', { name: 'Territory map' }));
+    expect(bar.previousElementSibling).toHaveClass('home-page');
+  });
+});

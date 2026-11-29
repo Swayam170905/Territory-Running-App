@@ -51,7 +51,7 @@ it('password form reset clears the visible-password toggle and the live length h
   expect(screen.queryByText(/Length is OK/)).toBeNull();
 });
 
-import { Banner, Card, Chip, ListRow, Segmented, StatGrid, StatTile, EmptyState } from './index.jsx';
+import { Banner, Card, Chip, ListRow, SegmentedControl, StatGrid, StatTile, EmptyState } from './index.jsx';
 it('T02 button: ghost and small variants, block width, loading keeps label, disabled shows its reason', () => {
   render(<><Button variant="ghost" size="sm" block>Skip</Button><Button disabled reason="Accept the notices first">Start</Button><Button loading>Saving…</Button></>);
   expect(screen.getByRole('button', { name: 'Skip' })).toHaveClass('ui-button--ghost', 'ui-button--sm', 'ui-button--block');
@@ -66,7 +66,7 @@ it('T02 text field shows the validation error on blur, keeps the value, and clea
   await user.click(screen.getByRole('button', { name: 'Clear email' })); expect(input).toHaveValue(''); expect(input).toHaveFocus();
 });
 it('T02 segmented and chip expose pressed state and change once', async () => {
-  const user = userEvent.setup(), change = vi.fn(); render(<><Segmented label="Period" options={['Week', { value: 'm', label: 'Month' }]} value="Week" onChange={change}/><Chip selected>Mine</Chip></>);
+  const user = userEvent.setup(), change = vi.fn(); render(<><SegmentedControl label="Period" options={['Week', { value: 'm', label: 'Month' }]} value="Week" onChange={change}/><Chip selected>Mine</Chip></>);
   expect(screen.getByRole('group', { name: 'Period' })).toBeVisible(); expect(screen.getByRole('button', { name: 'Week' })).toHaveAttribute('aria-pressed', 'true');
   await user.click(screen.getByRole('button', { name: 'Week' })); expect(change).not.toHaveBeenCalled();
   await user.click(screen.getByRole('button', { name: 'Month' })); expect(change).toHaveBeenCalledWith('m'); expect(screen.getByRole('button', { name: 'Mine' })).toHaveAttribute('aria-pressed', 'true');

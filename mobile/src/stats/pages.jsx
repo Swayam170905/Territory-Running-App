@@ -1,7 +1,7 @@
 import {useCallback,useEffect,useState} from 'react';
 import {useAuth} from '../auth/context.jsx';
-import {Chip,EmptyState,ErrorState,ListRow,Section,Skeleton,Button,StatGrid,StatTile,Icon} from '../ui/index.jsx';
-import {tap} from '../ui/haptics.js';
+import {Chip,EmptyState,ErrorState,Hero,ListRow,Progress,Section,Skeleton,Button,StatGrid,StatTile,Icon,Tabs,TabPanel,splitUnit} from '../ui/index.jsx';
+import {haptic} from '../ui/haptics.js';
 import {useResource} from '../pages/use-resource.js';
 import {distanceLabel,timeLabel,paceLabel} from '../runs/format.js';
 import {barGeometry,bucketLabel} from './chart.js';
@@ -20,14 +20,18 @@ export function BarChart({series,bucket,units}){
   </svg>
   <div className="stat-labels" aria-hidden="true">{series.map((s,i)=><span key={s.start}>{i%step===0?bucketLabel(s.start,bucket):''}</span>)}</div></figure>;
 }
-function Overview({units}){
+// Each tab reports its hero figure to the page (onHero) once its data is in; null clears it.
+function heroOf(label,value,tone){const [v,unit]=splitUnit(value);return {value:v,unit,label,tone};}
+function Overview({units,onHero}){
   const {auth}=useAuth(),[range,setRange]=useState('week'),load=useCallback(()=>auth.api.request(`/api/me/stats/overview?range=${range}`),[auth,range]),data=useResource(load),v=data.value;
+  const rangeText=RANGES.find(([key])=>key===range)[1].toLowerCase();
+  useEffect(()=>{onHero(v&&v.lifetime.runs>0?heroOf(`Distance, last ${rangeText}`,distanceLabel(v.totals.distanceM,units),'accent'):null);},[v,units,rangeText,onHero]);
   return <>
     <div className="chip-row" role="group" aria-label="Period">{RANGES.map(([key,label])=><Chip key={key} selected={range===key} onClick={()=>setRange(key)}>{label}</Chip>)}</div>
     {data.phase==='loading'&&!v&&<Skeleton shape="stat" lines={4} label="Loading your stats…"/>}
     {data.phase==='error'&&<ErrorState onRetry={data.reload} label="Try again">{data.error}</ErrorState>}
     {v&&(v.lifetime.runs===0?<EmptyState title="Your stats start with a run" action={<Button to="/run">Start a run</Button>}>Distance, time, pace and streaks fill in after your first valid run.</EmptyState>:<>
-      <StatGrid className="stats-grid"><StatTile tone="accent" label="Distance" value={distanceLabel(v.totals.distanceM,units)}/><StatTile label="Time" value={timeLabel(v.totals.durationS)}/><StatTile label="Average pace" value={paceLabel(v.totals.distanceM,v.totals.durationS,units)}/><StatTile label="Runs" value={v.totals.runs}/></StatGrid>
+      <StatGrid className="stats-grid"><StatTile label="Time" value={timeLabel(v.totals.durationS)}/><StatTile label="Average pace" value={paceLabel(v.totals.distanceM,v.totals.durationS,units)}/><StatTile label="Runs" value={v.totals.runs}/></StatGrid>
       <Section plain title="Distance" aside={`${v.lifetime.runs} ${v.lifetime.runs===1?'run':'runs'} all time, ${distanceLabel(v.lifetime.distanceM,units)}`}><BarChart series={v.series} bucket={v.bucket} units={units}/></Section>
       <Section title="Streak"><ListRow label="Current streak" value={`${v.streak.current} ${v.streak.current===1?'day':'days'}`}/><ListRow label="Best streak" value={`${v.streak.best} ${v.streak.best===1?'day':'days'}`}/></Section></>)}
   </>;
@@ -35,8 +39,9 @@ function Overview({units}){
 function RecordRow({label,rec,detail}){
   return rec?<ListRow to={`/run/history/${rec.runId}`} label={label} value={detail(rec)}><small>{dateText(rec.startedAt)}</small></ListRow>:<ListRow label={label} value="—"/>;
 }
-function Records({units}){
+function Records({units,onHero}){
   const {auth}=useAuth(),load=useCallback(()=>auth.api.request('/api/me/stats/records'),[auth]),data=useResource(load),r=data.value;
+  useEffect(()=>{onHero(r?.longestDistance?heroOf(`Longest run, ${dateText(r.longestDistance.startedAt)}`,distanceLabel(r.longestDistance.distanceM,units),'ember'):null);},[r,units,onHero]);
   const pace=rec=>`${timeLabel(rec.durationS)} · ${paceLabel(rec.distanceM,rec.durationS,units)}`;
   return <>{data.phase==='loading'&&!r&&<Skeleton shape="card" label="Loading records…"/>}{data.phase==='error'&&<ErrorState onRetry={data.reload} label="Try again">{data.error}</ErrorState>}
     {r&&(!r.longestDistance?<EmptyState title="No records yet">Finish a validated run and your bests appear here.</EmptyState>:<>
@@ -59,7 +64,7 @@ export function recordLine(rec,units){
 export function NewRecordsMoment({runId,units}){
   const {auth}=useAuth(),load=useCallback(()=>auth.api.request(`/api/me/stats/run-records/${runId}`),[auth,runId]),data=useResource(load),list=data.value?.records;
   const lines=(list||[]).map(r=>recordLine(r,units)).filter(Boolean),has=lines.length>0;
-  useEffect(()=>{if(has)tap('confirm');},[has]);
+  useEffect(()=>{if(has)haptic('success');},[has]);
   if(!has)return null;
   return <section className="record-moment" aria-label="New personal record"><h2>{lines.length>1?'New personal records':'New personal record'}</h2><ul>{lines.map(l=><li key={l}>{l}</li>)}</ul></section>;
 }
@@ -73,12 +78,13 @@ function BadgeTile({b,fresh}){
   return <li className={`badge-tile${b.earned?' earned':''}${fresh?' fresh':''}`}>
     <span className="badge-icon" aria-hidden="true"><Icon name={b.earned?'trophy':'target'}/></span>
     <strong>{b.name}</strong>{b.description&&<span className="small">{b.description}</span>}
-    {b.earned?<span className="small badge-state">Earned</span>:<><progress max={b.threshold} value={b.progress} aria-label={`${b.name} progress`}/><span className="small badge-state">{`${b.progress} / ${b.threshold} ${b.unit}`}<span className="sr-only"> ({pct}%)</span></span></>}</li>;
+    {b.earned?<span className="small badge-state">Earned</span>:<><Progress className="badge-progress" value={b.progress} max={b.threshold} label={`${b.name} progress`}/><span className="small badge-state">{`${b.progress} / ${b.threshold} ${b.unit}`}<span className="sr-only"> ({pct}%)</span></span></>}</li>;
 }
-function Achievements(){
+function Achievements({onHero}){
   const {auth}=useAuth(),load=useCallback(()=>auth.api.request('/api/me/stats/achievements'),[auth]),data=useResource(load),list=data.value?.badges;
+  useEffect(()=>{onHero(list?.length?{value:list.filter(b=>b.earned).length,label:`of ${list.length} badges earned`,tone:'ink'}:null);},[list,onHero]);
   const [fresh,setFresh]=useState([]);
-  useEffect(()=>{if(!list)return;const found=newlyEarned(list,readSeen());writeSeen(list.filter(b=>b.earned).map(b=>b.id));if(found.length){setFresh(found);tap('confirm');}},[list]);
+  useEffect(()=>{if(!list)return;const found=newlyEarned(list,readSeen());writeSeen(list.filter(b=>b.earned).map(b=>b.id));if(found.length){setFresh(found);haptic('success');}},[list]);
   const earned=list?.filter(b=>b.earned)||[],open=list?.filter(b=>!b.earned)||[],isFresh=id=>fresh.some(f=>f.id===id);
   return <>{data.phase==='loading'&&!list&&<Skeleton shape="stat" lines={4} label="Loading badges…"/>}{data.phase==='error'&&<ErrorState onRetry={data.reload} label="Try again">{data.error}</ErrorState>}
     {fresh.length>0&&<div className="badge-celebrate" role="status"><span>{fresh.length===1?`New badge: ${fresh[0].name}`:`${fresh.length} new badges earned`}</span><Button variant="ghost" size="sm" onClick={()=>setFresh([])}>Dismiss</Button></div>}
@@ -88,10 +94,11 @@ function Achievements(){
 }
 const TABS=[['stats','Stats'],['records','Records'],['achievements','Badges']];
 export function StatsPage(){
-  const units=useUnits(),[tab,setTab]=useState('stats');
-  return <section><h1>Stats</h1>
-    <div className="ui-segmented" role="tablist" aria-label="Stats sections">{TABS.map(([key,label])=><button type="button" key={key} role="tab" aria-selected={tab===key} onClick={()=>{if(tab!==key){tap('light');setTab(key);}}}>{label}</button>)}</div>
-    {tab==='stats'&&<Overview units={units}/>}{tab==='records'&&<Records units={units}/>}{tab==='achievements'&&<Achievements/>}
+  const units=useUnits(),[tab,setTab]=useState('stats'),[hero,setHero]=useState(null);
+  const choose=key=>{setHero(null);setTab(key);};
+  return <section><Hero title="Stats" large={false} tone={hero?.tone} value={hero?.value} unit={hero?.unit} label={hero?.label}/>
+    <Tabs id="stats" label="Stats sections" tabs={TABS.map(([value,label])=>({value,label}))} value={tab} onChange={choose}/>
+    <TabPanel id="stats" value={tab}>{tab==='stats'&&<Overview units={units} onHero={setHero}/>}{tab==='records'&&<Records units={units} onHero={setHero}/>}{tab==='achievements'&&<Achievements onHero={setHero}/>}</TabPanel>
     <Section><ListRow to="/recap" icon="share" label="Weekly and yearly recap" subtitle="A shareable card of your territory"/><ListRow to="/run/history" label="Run history"/></Section></section>;
 }
 export function Splits({runId,units}){

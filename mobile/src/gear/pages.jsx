@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useAuth } from '../auth/context.jsx';
-import { Banner, Button, Dialog, EmptyState, ErrorState, Icon, ListRow, Section, Sheet, Skeleton, TextField, useToast } from '../ui/index.jsx';
+import { ActionBar, Banner, Button, Dialog, EmptyState, ErrorState, Hero, HeroFigure, Icon, ListRow, Progress, Section, Sheet, Skeleton, TextField, splitUnit, useToast } from '../ui/index.jsx';
 import { useUnits } from '../stats/pages.jsx';
 import { errText, useOnline } from '../social/shared.js';
 import { gearDistance, parseDistance, percent, sortGear, toInput, unitName, wear, wearText } from './format.js';
@@ -34,7 +34,7 @@ function GearForm({ units, gear, onSave, onClose, busy, error }) {
 export function WearBar({ gear }) {
   if (!gear.retireAtM) return null;
   const w = wear(gear), p = percent(gear);
-  return <div className={`gear-bar is-${w}`} role="progressbar" aria-label={`${gear.name} mileage`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={p} aria-valuetext={`${p} percent of its limit`}><span style={{ width: `${Math.max(p, 2)}%` }}/></div>;
+  return <Progress className="gear-bar" tone={w === 'over' ? 'danger' : w === 'soon' ? 'warn' : 'accent'} value={p} label={`${gear.name} mileage`} valueText={`${p} percent of its limit`}/>;
 }
 
 function GearCard({ gear, units, onOpen }) {
@@ -79,25 +79,32 @@ export function GearPage() {
     }
   }
   const add = () => { setError(''); setSheet({}); };
-  return <section className="gear-page">
-    <div className="gear-head"><h1>Gear</h1>{items?.length > 0 && <Button variant="secondary" size="sm" className="gear-touch" disabled={!online} onClick={add}><Icon name="run"/>Add shoes</Button>}</div>
+  const lead = active.find(g => g.isDefault) || active[0], [leadValue, leadUnit] = lead ? splitUnit(gearDistance(lead.distanceM, units)) : [];
+  return <><section className="gear-page">
+    <Hero title="Gear" tone="accent" large={!lead} value={leadValue} unit={leadUnit} label={lead ? `on ${lead.name}` : undefined}/>
     {!online && <Banner tone="offline">You are offline. You can look at your gear, but not change it.</Banner>}
     {!items && data.phase === 'loading' && <Skeleton shape="row" lines={3} label="Loading gear…"/>}
     {!items && data.phase === 'error' && <ErrorState onRetry={data.reload}>{data.error}</ErrorState>}
-    {items && items.length === 0 && <EmptyState title="Track your shoe mileage" action={<Button disabled={!online} reason={!online ? 'Connect to add shoes.' : undefined} onClick={add}>Add your first shoes</Button>}>Running shoes wear out after a few hundred kilometres, often before they look old. Add a pair and we count the distance of every run you tag with it, then warn you before they give up on your knees.</EmptyState>}
+    {items && items.length === 0 && <EmptyState title="Track your shoe mileage">Running shoes wear out after a few hundred kilometres, often before they look old. Add a pair and we count the distance of every run you tag with it, then warn you before they give up on your knees.</EmptyState>}
     {active.length > 0 && <Section plain title="In use"><ul className="gear-list" aria-label="Shoes in use">{active.map(g => <GearCard key={g.id} gear={g} units={units} onOpen={setPick}/>)}</ul>
       <p className="small gear-note">Mileage counts valid runs only. New runs use your most recent pair; change it on any run with Edit run.</p></Section>}
     {retired.length > 0 && <Section plain title="Retired"><ul className="gear-list" aria-label="Retired shoes">{retired.map(g => <GearCard key={g.id} gear={g} units={units} onOpen={setPick}/>)}</ul></Section>}
     {sheet && <Sheet title={sheet.gear ? 'Edit shoes' : 'Add shoes'} onClose={() => setSheet(null)}><GearForm units={units} gear={sheet.gear} busy={busy} error={error} onSave={save} onClose={() => setSheet(null)}/></Sheet>}
     {pick && <Sheet title={pick.name} onClose={() => setPick(null)}>
-      <p className="small">{wearText(pick, units)}</p>
+      <GearItemFigure gear={pick} units={units}/>
       <ListRow label="Edit details" icon="settings" disabled={!online} onClick={() => { setError(''); setSheet({ gear: pick }); setPick(null); }}/>
       {pick.retiredAt ? <ListRow label="Restore to use again" icon="run" disabled={!online} onClick={() => act(pick, 'restore')}/>
         : <ListRow label="Retire these shoes" subtitle="Keeps their history, stops using them on new runs" icon="check" disabled={!online} onClick={() => act(pick, 'retire')}/>}
       <ListRow label="Delete" subtitle="Your runs are kept" icon="close" disabled={!online} onClick={() => { setConfirm(pick); setPick(null); }}/>
     </Sheet>}
     {confirm && <Dialog title="Delete these shoes?" onClose={() => setConfirm(null)}><p>{confirm.name} and its mileage are removed. Your runs stay in your history, just without shoes.</p>
-      <div className="gear-form-actions"><Button variant="destructive" onClick={() => act(confirm, 'delete')}>Delete shoes</Button><Button variant="ghost" onClick={() => setConfirm(null)}>Keep shoes</Button></div></Dialog>}
-  </section>;
+      <div className="gear-form-actions"><Button variant="danger" onClick={() => act(confirm, 'delete')}>Delete shoes</Button><Button variant="ghost" onClick={() => setConfirm(null)}>Keep shoes</Button></div></Dialog>}
+  </section>
+  {items && <ActionBar note={!online ? 'Connect to add or change shoes.' : undefined}><Button disabled={!online} onClick={add}><Icon name="run"/>{items.length ? 'Add shoes' : 'Add your first shoes'}</Button></ActionBar>}</>;
+}
+// Gear item: the pair's distance is the hero figure of its sheet, with the wear bar under it.
+function GearItemFigure({ gear, units }) {
+  const [value, unit] = splitUnit(gearDistance(gear.distanceM, units));
+  return <div className="gear-item-hero"><HeroFigure value={value} unit={unit} label={wearText(gear, units)}/><WearBar gear={gear}/></div>;
 }
 export { gearDistance };
