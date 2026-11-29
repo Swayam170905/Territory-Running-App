@@ -58,7 +58,7 @@ it('runners tab searches and follows, then lists nothing-yet states', async () =
 it('teams tab creates a team when you have none', async () => {
   let team = null;
   const { request, user } = mount({
-    'GET /api/teams/me/members': { members: [] }, 'GET /api/teams/me': () => ({ team }), 'GET /api/community/team-leaderboard': { teams: [] }, 'GET /api/community/leaderboard': board(),
+    'GET /api/teams/me/members': { members: [] }, 'GET /api/teams/me/activity': activity(), 'GET /api/teams/me': () => ({ team }), 'GET /api/community/team-leaderboard': { teams: [] }, 'GET /api/community/leaderboard': board(),
     'POST /api/teams': () => { team = { id: 't1', name: 'Dawn Crew', colorHex: '#1F5A46', role: 'CAPTAIN', memberCount: 1, maxMembers: 50, inviteCode: 'ABCDEFGHJK' }; return { team }; },
   });
   await user.click(screen.getByRole('button', { name: 'Teams' }));
@@ -80,7 +80,26 @@ it('home feed renders followed runners’ real runs, and shows an empty state', 
   const run = { id: 'r1', startedAt: '2026-11-20T06:00:00Z', distanceM: 5000, durationS: 1500, cells: 4, captured: 3, runner: runner(1) };
   mount({ 'GET /api/community/feed': { runs: [run], nextCursor: null } }, <HomePage/>);
   expect(await screen.findByText('Runner 1')).toBeVisible();
-  expect(screen.getByText('5.00 km')).toBeVisible(); expect(screen.getByText('Captured 3 hexes')).toBeVisible();
+  expect(screen.getByText('5.00 km')).toBeVisible(); expect(screen.getByText('+3')).toBeVisible();
+});
+
+it('feed card leads with the route preview beside hexes won; text-only without a preview; bad shapes are ignored', async () => {
+  const base = { startedAt: '2026-11-20T06:00:00Z', distanceM: 5000, durationS: 1500, cells: 4, captured: 3 };
+  const good = { w: 100, h: 60, segments: [[0, 0, 40, 30, 100, 60]] };
+  mount({ 'GET /api/community/feed': { runs: [
+    { ...base, id: 'a', runner: runner(1), routePreview: good },
+    { ...base, id: 'b', runner: runner(2), routePreview: null },
+    { ...base, id: 'c', runner: runner(3), routePreview: { w: 10, h: 10, segments: [[0, 0, 500, 'x']] } }], nextCursor: null } }, <HomePage/>);
+  expect(await screen.findByText('Runner 1')).toBeVisible();
+  const previews = screen.getAllByRole('img', { name: 'Route preview' });
+  expect(previews).toHaveLength(1);
+  expect(previews[0].closest('.feed-lead')).toContainElement(screen.getAllByText('+3')[0]);
+  expect(screen.getAllByText('+3')).toHaveLength(3);
+});
+
+it('feed shows a card-shaped skeleton while loading', () => {
+  mount({ 'GET /api/community/feed': () => new Promise(() => {}) }, <HomePage/>);
+  expect(screen.getByText('Loading your feed…')).toBeInTheDocument();
 });
 
 it('home feed empty state points to finding runners', async () => {
@@ -96,8 +115,10 @@ it('pins a you-row with my rank and marks my own row', async () => {
   expect(screen.getByText('Runner 1').closest('li')).not.toHaveAttribute('aria-current');
 });
 
+const teamRun = (n, extra = {}) => ({ id: `run-${n}`, startedAt: '2026-11-20T08:00:00Z', distanceM: 5000, durationS: 1800, cells: 4, captured: 2, isMe: false, runner: runner(n), ...extra });
+const activity = (extra = {}) => ({ totals: { since: '2026-11-23T00:00:00Z', distanceM: 12000, hexes: 7, activeMembers: 2, memberCount: 3 }, runs: [], nextCursor: null, ...extra });
 function teamRoutes(team, members) {
-  return { 'GET /api/teams/me/members': { members }, 'GET /api/teams/me': { team }, 'GET /api/community/team-leaderboard': { teams: [] }, 'GET /api/community/leaderboard': board(),
+  return { 'GET /api/teams/me/members': { members }, 'GET /api/teams/me/activity': activity(), 'GET /api/teams/me': { team }, 'GET /api/community/team-leaderboard': { teams: [] }, 'GET /api/community/leaderboard': board(),
     'POST /api/teams/leave': { left: true } };
 }
 const myTeam = (extra = {}) => ({ id: 't1', name: 'Dawn Crew', colorHex: '#1F5A46', role: 'MEMBER', memberCount: 3, maxMembers: 50, inviteCode: 'ABCDEFGHJK', ...extra });
@@ -140,4 +161,48 @@ it('sole member is told the team will be deleted, and confirm sends the request'
   expect(screen.getByRole('dialog')).toHaveTextContent('the team will be deleted');
   await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Leave team' }));
   await waitFor(() => expect(request).toHaveBeenCalledWith('/api/teams/leave', { method: 'POST', body: {} }));
+});
+
+it('search ignores a second submit while one is in flight', async () => {
+  let release; const gate = new Promise(resolve => { release = resolve; });
+  const { request, user } = mount({ 'GET /api/me/following': { count: 0, users: [], nextCursor: null }, 'GET /api/community/leaderboard': board(), 'GET /api/community/search': async () => { await gate; return { users: [runner(4, { following: false })] }; } });
+  await user.click(screen.getByRole('button', { name: 'Runners' }));
+  await screen.findByText('Not following anyone');
+  await user.type(screen.getByLabelText('Find runners by name'), 'Runner{Enter}{Enter}');
+  const searches = () => request.mock.calls.filter(([path]) => path.startsWith('/api/community/search')).length;
+  await waitFor(() => expect(searches()).toBe(1));
+  release();
+  expect(await screen.findByText('Runner 4')).toBeVisible();
+  expect(searches()).toBe(1);
+});
+
+async function openTeams(routes) {
+  const ctx = mount({ ...teamRoutes(myTeam(), []), ...routes });
+  await ctx.user.click(screen.getByRole('button', { name: 'Teams' }));
+  return ctx;
+}
+it('team page shows weekly totals and a feed where private members are anonymous', async () => {
+  await openTeams({ 'GET /api/teams/me/activity': activity({ runs: [teamRun(1), teamRun(2, { runner: { id: null, displayName: 'A runner', avatarId: 0, avatarColor: '#5A5F58', canOpen: false } })] }) });
+  expect(await screen.findByRole('group', { name: 'Team totals this week' }, { timeout: 2000 }).catch(() => screen.findByLabelText('Team totals this week'))).toBeVisible();
+  const totals = screen.getByLabelText('Team totals this week');
+  expect(totals).toHaveTextContent('12'); expect(totals).toHaveTextContent('7'); expect(totals).toHaveTextContent('2/3');
+  expect(screen.getByText('Runner 1')).toBeVisible(); expect(screen.getByText('A runner')).toBeVisible();
+});
+it('team feed has an empty state', async () => {
+  await openTeams({});
+  expect(await screen.findByText(/No team runs yet/)).toBeVisible();
+});
+it('team feed shows an error with retry', async () => {
+  let fail = true;
+  const { user } = await openTeams({ 'GET /api/teams/me/activity': () => { if (fail) throw new ApiError('NETWORK', 'You are offline.', 0); return activity({ runs: [teamRun(1)] }); } });
+  expect(await screen.findByText('You are offline.')).toBeVisible();
+  fail = false; await user.click(screen.getByRole('button', { name: /retry|try again/i }));
+  expect(await screen.findByText('Runner 1')).toBeVisible();
+});
+it('team feed loads more with the cursor', async () => {
+  const { request, user } = await openTeams({ 'GET /api/teams/me/activity': path => path.includes('cursor=abc') ? activity({ runs: [teamRun(2)] }) : activity({ runs: [teamRun(1)], nextCursor: 'abc' }) });
+  await user.click(await screen.findByRole('button', { name: 'Load more' }));
+  expect(await screen.findByText('Runner 2')).toBeVisible(); expect(screen.getByText('Runner 1')).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
+  expect(request).toHaveBeenCalledWith('/api/teams/me/activity?limit=10&cursor=abc');
 });

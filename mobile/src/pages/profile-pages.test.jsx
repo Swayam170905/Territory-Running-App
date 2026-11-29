@@ -105,3 +105,7 @@ it('profile shows real lifetime totals and a retryable error when they fail',asy
   const totals=await screen.findByLabelText('Your totals');
   expect(totals).toHaveTextContent('4');expect(totals).toHaveTextContent('20.00 km');expect(totals).toHaveTextContent('7 hexes');
 });
+it('privacy page links to the home-area screen and shows its state',async()=>{
+  setup(PrivacyPage,async url=>url.includes('consents')?notices():{privacy:{profileVisibility:'PRIVATE',appearOnLeaderboards:false,shareRouteShapes:false,homeSet:true,hideRadiusM:1000}});
+  const link=await screen.findByRole('link',{name:/Hide my home area/});expect(link).toHaveAttribute('href','/you/privacy/home');expect(link).toHaveTextContent('On, 1 km');
+});

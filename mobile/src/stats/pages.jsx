@@ -8,6 +8,7 @@ import {barGeometry,bucketLabel} from './chart.js';
 
 export function useUnits(){const {auth}=useAuth(),[units,setUnits]=useState('km');useEffect(()=>{let live=true;auth.api.request('/api/me/profile').then(d=>{if(live&&['km','mi'].includes(d.profile.preferredUnits))setUnits(d.profile.preferredUnits);}).catch(()=>{});return()=>{live=false;};},[auth]);return units;}
 const RANGES=[['week','7 days'],['month','30 days'],['year','12 months']];
+const dayCount=n=>`${n} ${n===1?'day':'days'}`;
 const dateText=v=>new Date(v).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'});
 
 export function BarChart({series,bucket,units}){
@@ -41,11 +42,26 @@ function Records({units}){
     {r&&(!r.longestDistance?<EmptyState title="No records yet">Finish a validated run and your bests appear here.</EmptyState>:<>
       <Section title="Distance and time"><RecordRow label="Longest run" rec={r.longestDistance} detail={x=>distanceLabel(x.distanceM,units)}/><RecordRow label="Longest time" rec={r.longestDuration} detail={x=>timeLabel(x.durationS)}/>
         {r.bestWeek&&<ListRow label="Best week" value={distanceLabel(r.bestWeek.distanceM,units)}><small>Week of {dateText(r.bestWeek.weekStart)}</small></ListRow>}
-        <ListRow label="Best streak" value={`${r.bestStreakDays} ${r.bestStreakDays===1?'day':'days'}`}/></Section>
+        <ListRow label="Current streak" value={dayCount(r.currentStreakDays??0)}/><ListRow label="Best streak" value={dayCount(r.bestStreakDays)}/></Section>
       <Section title="Fastest pace by run length"><RecordRow label="1 km or more" rec={r.fastest['1k']} detail={pace}/><RecordRow label="5 km or more" rec={r.fastest['5k']} detail={pace}/>
         <RecordRow label="10 km or more" rec={r.fastest['10k']} detail={pace}/><RecordRow label="Half marathon or more" rec={r.fastest.half} detail={pace}/></Section>
       {r.mostCellsInRun&&<Section title="Territory"><ListRow to={`/run/history/${r.mostCellsInRun.runId}`} label="Most cells in one run" value={String(r.mostCellsInRun.cells)}><small>{dateText(r.mostCellsInRun.startedAt)}</small></ListRow></Section>}
       <p className="small">Fastest pace is your best average over a whole run of at least that distance.</p></>)}</>;
+}
+const RECORD_TEXT={longest:'Longest run',fastest1k:'Fastest 1 km or more',fastest5k:'Fastest 5 km or more',fastest10k:'Fastest 10 km or more',mostCells:'Most cells in one run'};
+export function recordLine(rec,units){
+  const label=RECORD_TEXT[rec.kind];if(!label)return null;
+  if(rec.kind==='mostCells')return `${label}: ${rec.cells}`;
+  if(rec.kind==='longest')return `${label}: ${distanceLabel(rec.distanceM,units)}`;
+  return `${rec.first?label.replace('Fastest','First'):label}: ${paceLabel(rec.distanceM,rec.durationS,units)}`;
+}
+// Quiet by design: a failed or offline lookup shows nothing, because the run summary is already saved.
+export function NewRecordsMoment({runId,units}){
+  const {auth}=useAuth(),load=useCallback(()=>auth.api.request(`/api/me/stats/run-records/${runId}`),[auth,runId]),data=useResource(load),list=data.value?.records;
+  const lines=(list||[]).map(r=>recordLine(r,units)).filter(Boolean),has=lines.length>0;
+  useEffect(()=>{if(has)tap('confirm');},[has]);
+  if(!has)return null;
+  return <section className="record-moment" aria-label="New personal record"><h2>{lines.length>1?'New personal records':'New personal record'}</h2><ul>{lines.map(l=><li key={l}>{l}</li>)}</ul></section>;
 }
 const SEEN_KEY='tr.badges.seen';
 function readSeen(){try{const v=JSON.parse(globalThis.localStorage?.getItem(SEEN_KEY)||'null');return Array.isArray(v)?v:null;}catch{return null;}}
@@ -76,7 +92,7 @@ export function StatsPage(){
   return <section><h1>Stats</h1>
     <div className="ui-segmented" role="tablist" aria-label="Stats sections">{TABS.map(([key,label])=><button type="button" key={key} role="tab" aria-selected={tab===key} onClick={()=>{if(tab!==key){tap('light');setTab(key);}}}>{label}</button>)}</div>
     {tab==='stats'&&<Overview units={units}/>}{tab==='records'&&<Records units={units}/>}{tab==='achievements'&&<Achievements/>}
-    <Section><ListRow to="/run/history" label="Run history"/></Section></section>;
+    <Section><ListRow to="/recap" icon="share" label="Weekly and yearly recap" subtitle="A shareable card of your territory"/><ListRow to="/run/history" label="Run history"/></Section></section>;
 }
 export function Splits({runId,units}){
   const {auth}=useAuth(),load=useCallback(()=>auth.api.request(`/api/me/run-splits/${runId}?unit=${units}`),[auth,runId,units]),data=useResource(load),s=data.value?.splits;

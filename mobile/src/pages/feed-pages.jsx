@@ -1,44 +1,86 @@
-import { useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { useAuth } from '../auth/context.jsx';
-import { Avatar, Button, Card, CountUp, EmptyState, ErrorState, Section, Skeleton } from '../ui/index.jsx';
+import { Avatar, Button, Card, CountUp, Dialog, EmptyState, ErrorState, ListRow, Section, Sheet, Skeleton, useToast } from '../ui/index.jsx';
+import { KudosButton } from '../social/kudos.jsx';
+const CommentsSheet = lazy(() => import('../social/comments.jsx').then(m => ({ default: m.CommentsSheet })));
+const ReportSheet = lazy(() => import('../social/report.jsx').then(m => ({ default: m.ReportSheet })));
+import { FeedSkeleton, RouteThumb } from '../social/route-thumb.jsx';
+import { NO_SOCIAL, countLabel, errText } from '../social/shared.js';
 import { BarChart, useUnits } from '../stats/pages.jsx';
 import { distanceLabel, paceLabel, timeLabel } from '../runs/format.js';
 import { Icon } from '../ui/icons.jsx';
 import { useUnread } from '../notifications/unread.jsx';
 import { useResource } from './use-resource.js';
+import { HomeGoals } from '../goals/GoalRing.jsx';
 
 const whenLabel = iso => new Date(iso).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 
-function ActivityCard({ run }) {
+const hexesWon = run => run.captured ? { big: `+${run.captured}`, unit: run.captured === 1 ? 'hex won' : 'hexes won' }
+  : run.cells ? { big: String(run.cells), unit: run.cells === 1 ? 'hex refreshed' : 'hexes refreshed' } : null;
+
+function CardMenu({ run, onClose }) {
+  const show = useToast(), [dialog, setDialog] = useState(null), { auth } = useAuth();
+  const block = async () => {
+    try { await auth.api.request(`/api/users/${run.runner.id}/block`, { method: 'PUT' }); setDialog(null); onClose(true); show?.(`${run.runner.displayName} is blocked. Manage blocks in Privacy.`); }
+    catch (e) { setDialog(null); show?.(errText(e)); }
+  };
+  return <>{!dialog && <Sheet title="Run options" onClose={() => onClose(false)}><div className="stack">
+    <Button variant="secondary" block onClick={() => setDialog('report')}>Report this run</Button>
+    <Button variant="destructive" block onClick={() => setDialog('block')}>Block {run.runner.displayName}</Button>
+    <Button variant="ghost" block onClick={() => onClose(false)}>Cancel</Button></div></Sheet>}
+    {dialog === 'report' && <Suspense fallback={null}><ReportSheet targetType="RUN" targetId={run.id} onClose={() => onClose(false)}/></Suspense>}
+    {dialog === 'block' && <Dialog title={`Block ${run.runner.displayName}?`} onClose={() => setDialog(null)}>
+      <p>You will no longer see each other’s runs, kudos or comments. Any follow between you ends. You can unblock in Privacy.</p>
+      <Button variant="destructive" block onClick={block}>Block runner</Button><Button variant="secondary" block onClick={() => setDialog(null)}>Cancel</Button></Dialog>}</>;
+}
+
+// Feed card: route preview and hexes won lead, then who and when, the stats, and the reactions row.
+// Reactions need a runner the viewer may open (id) and a run they do not own; otherwise counts only.
+export function ActivityCard({ run, onHide }) {
+  const { state } = useAuth(), me = state?.user?.id, own = !!run.runner.id && run.runner.id === me;
+  const [social, setSocial] = useState(run.social || NO_SOCIAL), [comments, setComments] = useState(false), [menu, setMenu] = useState(false);
+  const won = hexesWon(run), canReact = !!run.runner.id && !!run.id;
   return <article className="feed-post">
+    <div className="feed-lead">
+      <RouteThumb preview={run.routePreview}/>
+      {won ? <p className="feed-hero"><b>{won.big}</b> <span>{won.unit}</span></p> : <p className="feed-hero feed-hero--quiet">No territory change</p>}
+    </div>
     <header className="feed-post-head">
       <Avatar id={run.runner.avatarId} color={run.runner.avatarColor} size={44}/>
       <div className="feed-post-who"><strong dir="auto">{run.runner.displayName}</strong><span>{whenLabel(run.startedAt)}</span></div>
+      {canReact && !own && <button type="button" className="ui-icon-button" aria-label={`More options for ${run.runner.displayName}’s run`} onClick={() => setMenu(true)}><span aria-hidden="true">⋯</span></button>}
     </header>
+    {run.title && <h3 className="feed-title" dir="auto">{run.title}</h3>}
     <dl className="feed-stats">
       <div><dt>Distance</dt><dd>{distanceLabel(run.distanceM)}</dd></div>
       <div><dt>Pace</dt><dd>{paceLabel(run.distanceM, run.durationS)}</dd></div>
       <div><dt>Time</dt><dd>{timeLabel(run.durationS)}</dd></div>
     </dl>
-    <p className="feed-kudos">{run.captured ? `Captured ${run.captured} hex${run.captured === 1 ? '' : 'es'}` : run.cells ? `Refreshed ${run.cells} hexes` : 'No territory change'}</p>
+    <div className="feed-reactions">
+      <KudosButton runId={canReact ? run.id : null} social={social} own={own || !canReact} onChange={setSocial}/>
+      {canReact ? <button type="button" className="social-action" onClick={() => setComments(true)} aria-label={`Comments, ${countLabel(social.commentCount, 'comment', 'comments')}`}><Icon name="comment"/><span aria-hidden="true">{social.commentCount}</span></button>
+        : <span className="social-count"><Icon name="comment"/>{countLabel(social.commentCount, 'comment', 'comments')}</span>}
+    </div>
+    {comments && <Suspense fallback={null}><CommentsSheet runId={run.id} onClose={() => setComments(false)} onCount={n => setSocial(x => ({ ...x, commentCount: n }))}/></Suspense>}
+    {menu && <CardMenu run={run} onClose={blocked => { setMenu(false); if (blocked) onHide?.(run); }}/>}
   </article>;
 }
 
 function Feed() {
-  const { auth } = useAuth(), [extra, setExtra] = useState({ runs: [], cursor: undefined, busy: false, error: '' });
+  const { auth } = useAuth(), [extra, setExtra] = useState({ runs: [], cursor: undefined, busy: false, error: '' }), [hidden, setHidden] = useState([]);
   const load = useCallback(() => auth.api.request('/api/community/feed?limit=10'), [auth]);
   const data = useResource(load);
-  if (data.phase === 'loading' && !data.value) return <Skeleton label="Loading your feed…"/>;
+  if (data.phase === 'loading' && !data.value) return <FeedSkeleton/>;
   if (data.phase === 'error' && !data.value) return <ErrorState onRetry={data.reload}>{data.error}</ErrorState>;
-  const runs = [...(data.value.runs || []), ...extra.runs], cursor = extra.cursor === undefined ? data.value.nextCursor : extra.cursor;
+  const runs = [...(data.value.runs || []), ...extra.runs].filter(r => !hidden.includes(r.runner.id) || !r.runner.id), cursor = extra.cursor === undefined ? data.value.nextCursor : extra.cursor;
   const more = async () => {
     setExtra(e => ({ ...e, busy: true, error: '' }));
     try { const r = await auth.api.request(`/api/community/feed?limit=10&cursor=${encodeURIComponent(cursor)}`); setExtra(e => ({ runs: [...e.runs, ...r.runs], cursor: r.nextCursor, busy: false, error: '' })); }
     catch (error) { setExtra(e => ({ ...e, busy: false, error: error?.message || 'Could not load more.' })); }
   };
   if (!runs.length) return <EmptyState title="Your feed is quiet" action={<Button to="/community" variant="secondary">Find runners to follow</Button>}>Validated runs from people you follow show up here. Only runners with a public or followers-only profile appear.</EmptyState>;
-  return <>{runs.map(r => <ActivityCard key={r.id} run={r}/>)}
+  return <>{runs.map(r => <ActivityCard key={r.id} run={r} onHide={x => setHidden(h => [...h, x.runner.id])}/>)}
     {extra.error && <p role="alert" className="form-error">{extra.error}</p>}
     {cursor && <Button variant="secondary" block loading={extra.busy} onClick={more}>Load more</Button>}</>;
 }
@@ -102,7 +144,9 @@ export function HomePage() {
       </div>
     </div>
     <HomeHero status={todayStatus(streak)}/>
+    <HomeGoals/>
     <WeekChart onStatus={onStatus}/>
+    <Section className="home-recap"><ListRow to="/recap" icon="share" label="Your recap" subtitle="Week and year, ready to share"/></Section>
     <Section plain title="From runners you follow"><Feed/></Section>
   </section>;
 }

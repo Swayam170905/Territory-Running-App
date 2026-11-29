@@ -5,6 +5,7 @@ const {randomUUID,randomBytes}=require('node:crypto');
 const fs=require('node:fs/promises');
 const path=require('node:path');
 const request=require('supertest');
+const h3=require('h3-js');
 const {createApp}=require('../src/app');
 const {canView,mapIdentity,leaderboardIdentity}=require('../src/profile/privacy');
 const {consentSummary,locationAcceptedAt}=require('../src/profile/consents');
@@ -93,7 +94,7 @@ module.exports=function profileCases({prisma,pool,config}) {
   });
   test('PRIV-01 privacy writes affect public profile reads immediately; followers have access only under FOLLOWERS',async t=>{
     const f=await fixture(t),a=await f.signup(),b=await f.signup(),url=`/api/users/${a.user.id}/profile`;
-    assert.deepEqual((await get(f,a,'/api/me/privacy')).body.privacy,{profileVisibility:'PRIVATE',appearOnLeaderboards:false,shareRouteShapes:false});
+    assert.deepEqual((await get(f,a,'/api/me/privacy')).body.privacy,{profileVisibility:'PRIVATE',appearOnLeaderboards:false,shareRouteShapes:false,homeSet:false,hideRadiusM:200});
     error(await get(f,b,url),404,'NOT_FOUND');
     assert.equal((await patch(f,a,'/api/me/privacy',{profileVisibility:'PUBLIC',shareRouteShapes:true,appearOnLeaderboards:true})).status,200);
     assert.equal((await get(f,b,url)).body.profile.id,a.user.id);
@@ -105,6 +106,32 @@ module.exports=function profileCases({prisma,pool,config}) {
     error(await patch(f,a,'/api/me/privacy',{shareRouteShapes:'yes'}),400,'INVALID_INPUT');
     error(await patch(f,a,'/api/me/privacy',{}),400,'INVALID_INPUT');
     error(await get(f,a,`/api/users/${randomUUID()}/profile`),404,'NOT_FOUND');
+  });
+  test('PRIV-08 no API can set home_hex or hide_radius_m; privacy and profile bodies reject them',async t=>{
+    const f=await fixture(t),a=await f.signup();
+    for(const body of [{homeHex:'8b2a1053d2cffff'},{home_hex:'1'},{hideRadiusM:5000},{profileVisibility:'PUBLIC',homeHex:'1'}])
+      error(await patch(f,a,'/api/me/privacy',body),400,'INVALID_INPUT');
+    for(const body of [{homeHex:'1'},{hideRadiusM:10}])error(await patch(f,a,'/api/me/profile',body),400,'INVALID_INPUT');
+    await get(f,a,'/api/me/privacy');
+    const row=await prisma.userPrivacySetting.findUnique({where:{userId:a.user.id}});
+    assert.equal(row.homeHex,null);assert.equal(row.hideRadiusM,200);assert.equal(row.profileVisibility,'PRIVATE');
+    assert.equal(row.hideRoute,true);assert.equal(row.appearOnLeaderboards,false);
+  });
+  test('PRIV-09 home area: both-or-neither coordinates, fixed radii, h3 res 11 server-side, never echoed, null clears, export carries it',async t=>{
+    const f=await fixture(t),a=await f.signup(),url='/api/me/privacy';
+    for(const body of [{homeLat:12.9},{homeLng:77.5},{homeLat:12.9,homeLng:null},{homeLat:null,homeLng:77.5},{homeLat:91,homeLng:0},{homeLat:0,homeLng:181},{homeLat:'1',homeLng:2},{hideRadiusM:150},{hideRadiusM:'200'},{homeLat:NaN,homeLng:1}])
+      error(await patch(f,a,url,body),400,'INVALID_INPUT');
+    assert.equal((await prisma.userPrivacySetting.findUnique({where:{userId:a.user.id}}))?.homeHex??null,null);
+    const set=await patch(f,a,url,{homeLat:12.9716,homeLng:77.5946,hideRadiusM:500});
+    assert.equal(set.status,200);assert.deepEqual(set.body.privacy,{profileVisibility:'PRIVATE',appearOnLeaderboards:false,shareRouteShapes:false,homeSet:true,hideRadiusM:500});
+    assert.ok(!JSON.stringify(set.body).includes('12.97'));assert.ok(!JSON.stringify((await get(f,a,url)).body).match(/home(Lat|Lng|Hex)/));
+    const row=await prisma.userPrivacySetting.findUnique({where:{userId:a.user.id}});
+    assert.equal(h3.getResolution(row.homeHex.toString(16)),11);assert.equal(row.homeHex.toString(16),h3.latLngToCell(12.9716,77.5946,11));
+    assert.equal((await patch(f,a,url,{hideRadiusM:1000})).body.privacy.homeSet,true);
+    const cleared=await patch(f,a,url,{homeLat:null,homeLng:null});
+    assert.equal(cleared.body.privacy.homeSet,false);assert.equal((await prisma.userPrivacySetting.findUnique({where:{userId:a.user.id}})).homeHex,null);
+    assert.equal((await patch(f,a,url,{profileVisibility:'PUBLIC'})).body.privacy.hideRadiusM,1000);
+    error(await patch(f,{accessToken:'bad'},url,{hideRadiusM:100}),401,'UNAUTHORIZED');
   });
   test('PRIV-02 consent history is ordered, retries are harmless, and stale acceptance cannot undo withdrawal',async t=>{
     const f=await fixture(t),a=await f.signup(),url='/api/me/consents',version=config.consentVersions.LOCATION;

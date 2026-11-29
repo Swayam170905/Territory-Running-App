@@ -4,14 +4,19 @@ import { useAuth } from './auth/context.jsx';
 import { parseAuthLink, watchNativeAuth } from './auth/deep-links.js';
 import { Notice } from './components/forms.jsx';
 import { SplashPage, WelcomePage, SignupPage, LoginPage, ForgotPage, ResetPage, VerifyPage } from './pages/auth-pages.jsx';
-import { HomePage } from './pages/feed-pages.jsx';
+const HomePage = lazy(() => import('./pages/feed-pages.jsx').then(m => ({ default: m.HomePage })));
 
 import { UnreadProvider } from './notifications/unread.jsx';
 import { UIProvider, Skeleton, InlineNotice, Banner } from './ui/index.jsx';
 import { Shell } from './ui/Shell.jsx';
-import { PendingNotice } from './ui/PendingNotice.jsx';
-import { FirstRunIntro } from './ui/FirstRunIntro.jsx';
+const PendingNotice = lazy(() => import('./ui/PendingNotice.jsx').then(m => ({ default: m.PendingNotice })));
+const FirstRunIntro = lazy(() => import('./ui/FirstRunIntro.jsx').then(m => ({ default: m.FirstRunIntro })));
 import { firstScreenReady } from './platform/splash.js';
+const PushPermissionExplainer = lazy(() => import('./notifications/PermissionExplainer.jsx').then(m => ({ default: m.PushPermissionExplainer })));
+const StatsPage=lazy(()=>import('./stats/pages.jsx').then(m=>({default:m.StatsPage})));
+const GearPage=lazy(()=>import('./gear/pages.jsx').then(m=>({default:m.GearPage})));
+const GoalsPage=lazy(()=>import('./goals/pages.jsx').then(m=>({default:m.GoalsPage})));
+const RecapPage=lazy(()=>import('./recap/pages.jsx').then(m=>({default:m.RecapPage})));
 const SettingsPage=lazy(()=>import('./pages/settings-pages.jsx').then(m=>({default:m.SettingsPage})));
 const MethodsPage=lazy(()=>import('./pages/settings-pages.jsx').then(m=>({default:m.MethodsPage})));
 const SessionsPage=lazy(()=>import('./pages/settings-pages.jsx').then(m=>({default:m.SessionsPage})));
@@ -24,9 +29,14 @@ const RunSummaryPage=lazy(()=>import('./runs/pages.jsx').then(m=>({default:m.Run
 const RunHistoryPage=lazy(()=>import('./runs/pages.jsx').then(m=>({default:m.RunHistoryPage})));
 const RunDetailPage=lazy(()=>import('./runs/pages.jsx').then(m=>({default:m.RunDetailPage})));
 const NotificationsPage=lazy(()=>import('./notifications/pages.jsx').then(m=>({default:m.NotificationsPage})));
-const StatsPage=lazy(()=>import('./stats/pages.jsx').then(m=>({default:m.StatsPage})));
+const NotificationSettingsPage=lazy(()=>import('./notifications/Settings.jsx').then(m=>({default:m.NotificationSettingsPage})));
 const TerritoryMapPage=lazy(()=>import('./map/TerritoryMapPage.jsx').then(m=>({default:m.TerritoryMapPage})));
 const ProfilePage = lazy(() => import('./pages/profile-pages.jsx').then(m => ({ default: m.ProfilePage })));
+const HomeAreaPage = lazy(() => import('./pages/home-area-page.jsx').then(m => ({ default: m.HomeAreaPage })));
+const ChallengeDetailPage = lazy(() => import('./challenges/pages.jsx').then(m => ({ default: m.ChallengeDetailPage })));
+const BlockedPage = lazy(() => import('./social/blocks.jsx').then(m => ({ default: m.BlockedPage })));
+const RunnerPage = lazy(() => import('./social/runner.jsx').then(m => ({ default: m.RunnerPage })));
+const RequestsPage = lazy(() => import('./social/requests.jsx').then(m => ({ default: m.RequestsPage })));
 const PrivacyPage = lazy(() => import('./pages/profile-pages.jsx').then(m => ({ default: m.PrivacyPage })));
 const ConsentPage = lazy(() => import('./pages/data-pages.jsx').then(m => ({ default: m.ConsentPage })));
 const ExportPage = lazy(() => import('./pages/data-pages.jsx').then(m => ({ default: m.ExportPage })));
@@ -58,6 +68,7 @@ function AppContent({ downloadUrl, nativeWatch = watchNativeAuth }) {
   const clearLink = expected => setLinkState(current => current.link === expected ? { ...current, link: null } : current);
   const navigateRef = useRef(navigate);
   useEffect(() => { navigateRef.current = navigate; }, [navigate]);
+  useEffect(() => { if (auth.setNavigate) auth.setNavigate(navigate); }, [navigate]);
   useEffect(() => { auth.start(); }, [auth]);
   useEffect(() => firstScreenReady(), []);
   useEffect(() => {
@@ -90,14 +101,15 @@ function AppContent({ downloadUrl, nativeWatch = watchNativeAuth }) {
     <Route path="/reset" element={<ResetPage key={generation} link={link} clearLink={clearLink} />} /><Route path="/verify" element={<VerifyPage key={generation} link={link} clearLink={clearLink} />} />
     <Route path="/run" element={<Protected><RunPage/></Protected>}/><Route path="/run/summary" element={<Protected><RunSummaryPage/></Protected>}/><Route path="/run/history" element={<Protected><RunHistoryPage/></Protected>}/><Route path="/run/history/:id" element={<Protected><RunDetailPage/></Protected>}/>
     <Route path="/notifications" element={<Protected><NotificationsPage/></Protected>}/>
-    <Route path="/stats" element={<Protected><StatsPage/></Protected>}/>
+      <Route path="/settings/notifications" element={<Protected><NotificationSettingsPage/></Protected>}/>
+    <Route path="/stats" element={<Protected><StatsPage/></Protected>}/><Route path="/recap" element={<Protected><RecapPage/></Protected>}/><Route path="/goals" element={<Protected><GoalsPage/></Protected>}/><Route path="/you/gear" element={<Protected><GearPage/></Protected>}/>
     <Route path="/map" element={<Protected><TerritoryMapPage/></Protected>}/>
     <Route path="/home" element={<Protected><HomePage /></Protected>} />
     <Route path="/workout" element={<Protected><WorkoutPage /></Protected>} />
-    <Route path="/community" element={<Protected><CommunityPage /></Protected>} />
+    <Route path="/community" element={<Protected><CommunityPage /></Protected>} /><Route path="/challenges/:id" element={<Protected><ChallengeDetailPage /></Protected>} />
     <Route path="/settings" element={<Protected><SettingsPage /></Protected>} />
     <Route path="/settings/methods" element={<Protected><MethodsPage /></Protected>} /><Route path="/settings/sessions" element={<Protected><SessionsPage /></Protected>} />
-    <Route path="/you" element={<Protected><ProfilePage /></Protected>} /><Route path="/you/privacy" element={<Protected><PrivacyPage /></Protected>} />
+    <Route path="/you" element={<Protected><ProfilePage /></Protected>} /><Route path="/you/privacy" element={<Protected><PrivacyPage /></Protected>} /><Route path="/you/privacy/blocked" element={<Protected><BlockedPage /></Protected>} /><Route path="/runners/:id" element={<Protected><RunnerPage /></Protected>} /><Route path="/community/requests" element={<Protected><RequestsPage /></Protected>} /><Route path="/you/privacy/home" element={<Protected><HomeAreaPage /></Protected>} />
     <Route path="/you/consent" element={<Protected><ConsentPage /></Protected>} /><Route path="/settings/export" element={<Protected><ExportPage /></Protected>} />
     <Route path="/settings/delete" element={<Protected><DeletePage /></Protected>} /><Route path="/settings/password" element={<Protected><ChangePasswordPage /></Protected>} />
     <Route path="/settings/profile" element={<Navigate to="/you" replace/>}/><Route path="/settings/privacy" element={<Navigate to="/you/privacy" replace/>}/><Route path="/settings/consent" element={<Navigate to="/you/consent" replace/>}/>
@@ -116,8 +128,9 @@ function AppContent({ downloadUrl, nativeWatch = watchNativeAuth }) {
             state.status === 'reauthRequired' && !['/login', '/signup', '/forgot', '/verify', '/reset'].includes(location.pathname) ? <section className="status-screen"><h1>Sign in again</h1><InlineNotice>{state.message}</InlineNotice><Link className="button primary" to="/login">Go to login</Link></section> : <>
             {['offline', 'unavailable'].includes(state.status) && <Banner className="connection-notice" tone="error" action="Retry" onAction={() => auth.loadMe().catch(() => {})}>{state.message} Uploads are paused until the connection and sign-in are confirmed.</Banner>}
             {state.status === 'signedOut' && state.message && <Notice>{state.message}</Notice>}
-            {location.pathname !== '/' && location.pathname !== '/welcome' && <PendingNotice/>}
-            {location.pathname === '/home' && <FirstRunIntro/>}
+            {location.pathname !== '/' && location.pathname !== '/welcome' && <Suspense fallback={null}><PendingNotice/></Suspense>}
+            {location.pathname === '/home' && <Suspense fallback={null}><FirstRunIntro/></Suspense>}
+            {state.status === 'authenticated' && <Suspense fallback={null}><PushPermissionExplainer onClose={() => {}} /></Suspense>}
 
 
           </>}

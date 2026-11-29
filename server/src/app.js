@@ -15,12 +15,20 @@ const { createTerritoryRouter } = require('./territory/routes');
 const { createCommunityRouter } = require('./community/routes');
 const { createStatsRouter } = require('./stats/routes');
 const { createNotificationRouter } = require('./notifications/routes');
+const { createSocialRouter } = require('./social/routes');
+const { createSocialHooks } = require('./social/hooks');
+const { createNotificationHooks } = require('./notifications/social-hooks');
+const { createGoalsRouter } = require('./goals/routes');
+const { createGearRouter } = require('./gear/routes');
+const { createChallengesRouter } = require('./challenges/routes');
+const { createPushService } = require('./notifications/push');
+const { setPushScheduler } = require('./notifications/dispatch');
 const { createMailJobs, createMailer } = require('./auth/mailer');
 
 function errorBody(code, message) { return { error: { code, message } }; }
 function notFound(res) { return res.status(404).json(errorBody('NOT_FOUND', 'The requested resource was not found.')); }
 
-function createApp({ prisma, config, exportDir, downloadDir = path.resolve(__dirname, '../storage/apk'), logger = console.info, clock = () => new Date(), mailer, verifyGoogle }) {
+function createApp({ prisma, config, exportDir, downloadDir = path.resolve(__dirname, '../storage/apk'), logger = console.info, clock = () => new Date(), mailer, verifyGoogle, socialHookOverrides, pushOptions }) {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', config.trustProxy ?? 0);
@@ -75,9 +83,18 @@ function createApp({ prisma, config, exportDir, downloadDir = path.resolve(__dir
   app.use('/api/runs',recording.router);
   app.locals.runRetention=recording.retention;
   app.use('/api/territory',createTerritoryRouter({prisma,config,clock}).router);
-  app.use('/api',createCommunityRouter({prisma,config,clock}).router);
+  // Push sender: inert unless FCM credentials are configured. Notifications queue a push after their transaction commits.
+  const push=createPushService({prisma,config,logger,clock,...pushOptions});
+  setPushScheduler(push.schedule);
+  app.locals.push=push;
+  const socialHooks=createSocialHooks({...createNotificationHooks({clock}),...socialHookOverrides});
+  app.use('/api',createSocialRouter({prisma,config,clock,hooks:socialHooks}).router);
+  app.use('/api',createCommunityRouter({prisma,config,clock,hooks:socialHooks}).router);
   app.use('/api',createStatsRouter({prisma,config,clock}).router);
   app.use('/api',createNotificationRouter({prisma,config,clock}).router);
+app.use('/api',createGoalsRouter({prisma,config,clock}).router);
+app.use('/api',createGearRouter({prisma,config,clock}).router);
+  app.use('/api',createChallengesRouter({prisma,config,clock}).router);
 
   app.get('/api/health', async (_req, res) => {
     res.set('Cache-Control', 'no-store');

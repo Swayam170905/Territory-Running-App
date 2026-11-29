@@ -5,7 +5,8 @@ import './map.css';
 import { useAuth } from '../auth/context.jsx';
 import { friendlyMessage } from '../auth/errors.js';
 import { Button, Icon, InlineNotice, Sheet } from '../ui/index.jsx';
-import { TILE_ATTRIBUTION, TILE_URL, MIN_ZOOM, boundary, boxQuery, boxTooLarge, createHexCache, describeHex, hexStyle, mapColor, snapBounds } from './hexes.js';
+import { MIN_ZOOM, boundary, boxQuery, boxTooLarge, createHexCache, describeHex, hexStyle, mapColor, snapBounds } from './hexes.js';
+import { TILE_CONFIG, TILE_OPTIONS, watchTiles } from './tiles.js';
 
 export function Legend() {
   return <ul className="map-legend" id="map-legend" aria-label="Map legend">
@@ -30,7 +31,7 @@ export function HexSheet({ hex, now = Date.now(), onClose }) {
 export function TerritoryMapPage({ geolocation = typeof navigator !== 'undefined' ? navigator.geolocation : undefined, debounceMs = 400 }) {
   const { auth } = useAuth(), box = useRef(null), refs = useRef({}), cache = useRef(createHexCache());
   const [zoomedOut, setZoomedOut] = useState(true), [loading, setLoading] = useState(false), [error, setError] = useState(''), [selected, setSelected] = useState(null);
-  const [location, setLocation] = useState(geolocation ? 'waiting' : 'unsupported'), [online, setOnline] = useState(typeof navigator === 'undefined' || navigator.onLine !== false), [truncated, setTruncated] = useState(false), [legendOpen, setLegendOpen] = useState(false);
+  const [location, setLocation] = useState(geolocation ? 'waiting' : 'unsupported'), [online, setOnline] = useState(typeof navigator === 'undefined' || navigator.onLine !== false), [truncated, setTruncated] = useState(false), [legendOpen, setLegendOpen] = useState(false), [tilesFailed, setTilesFailed] = useState(false);
   const request = auth.api.request.bind(auth.api);
 
   const draw = useCallback(data => {
@@ -64,7 +65,8 @@ export function TerritoryMapPage({ geolocation = typeof navigator !== 'undefined
 
   useEffect(() => {
     const map = L.map(box.current, { zoomControl: false, attributionControl: true, minZoom: 3, maxZoom: 19 }).setView([20, 0], 2);
-    L.tileLayer(TILE_URL, { maxZoom: 19, attribution: TILE_ATTRIBUTION }).addTo(map);
+    const tiles = L.tileLayer(TILE_CONFIG.url, { ...TILE_OPTIONS, attribution: TILE_CONFIG.attribution }).addTo(map);
+    const unwatch = watchTiles(tiles, setTilesFailed);
     const renderer = L.canvas({ padding: .5 }), layer = L.layerGroup().addTo(map);
     refs.current = { ...refs.current, map, layer, renderer };
     let timer; const schedule = () => { clearTimeout(timer); timer = setTimeout(() => refs.current.refresh(), debounceMs); };
@@ -82,7 +84,7 @@ export function TerritoryMapPage({ geolocation = typeof navigator !== 'undefined
       clearTimeout(timer); window.removeEventListener('online', onNet); window.removeEventListener('offline', onNet);
       window.removeEventListener('resize', fit); window.removeEventListener('orientationchange', fit); window.visualViewport?.removeEventListener('resize', fit);
       watcher?.disconnect(); cancelAnimationFrame(fitTimers[0]); fitTimers.slice(1).forEach(clearTimeout);
-      refs.current = {}; map.remove();
+      unwatch(); refs.current = {}; map.remove();
     };
   }, [debounceMs]);
 
@@ -109,6 +111,7 @@ export function TerritoryMapPage({ geolocation = typeof navigator !== 'undefined
     <div className="map-canvas" ref={box} role="region" aria-label="Territory map"/>
     <div className="map-overlay">
       {!online && <InlineNotice error>You are offline. Territory and map tiles may be out of date.</InlineNotice>}
+      {tilesFailed && online && <InlineNotice>Map tiles unavailable, your territory still shows.</InlineNotice>}
       {error && online && <InlineNotice error action="Retry" onAction={() => refresh(true)}>{error}</InlineNotice>}
       {location === 'denied' && <InlineNotice action="Try again" onAction={startLocation}>Location is off for Territory Run, so your position is hidden. Allow it in Android settings, or pan the map yourself.</InlineNotice>}
       {location === 'unavailable' && <InlineNotice action="Try again" onAction={startLocation}>Your location is not available right now.</InlineNotice>}

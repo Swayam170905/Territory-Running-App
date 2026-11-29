@@ -129,3 +129,6 @@ From `mobile/`: `npm test`, `npm run lint`, `npm run build`, `npm run check:bund
 Device checks and before/after performance are recorded in `mobile/README.md`.
 
 Motion helpers (`motion.jsx`): `CountUp`/`useCountUp` (hero values only), `HoldButton` (hold-to-finish ring, `onComplete`), `.stagger` (set `--i` per child) and `.pop-in` classes.
+
+## Social (mobile/src/social)
+`KudosButton` (optimistic, rolls back), `CommentsSheet`, `ReportSheet` (reasons SPAM, HARASSMENT, INAPPROPRIATE, CHEATING, OTHER), `EditRunRow`/`EditRunSheet` (optional, never gates saving), `RouteThumb` (flat SVG, only when the server sends a route), `BlockedPage` (/you/privacy/blocked), `RequestsPage` (/community/requests). Every list has loading, empty, error and offline states (`useOnline`).

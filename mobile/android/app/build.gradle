@@ -51,6 +51,14 @@ dependencies {
 
 apply from: 'capacitor.build.gradle'
 
+// Push notifications need the owner's Firebase file (docs/DEPLOYMENT.md section 7). It is gitignored and optional:
+// without it the plugin is applied nowhere, the APK builds and runs, and push simply stays off.
+if (file('google-services.json').exists()) {
+    apply plugin: 'com.google.gms.google-services'
+} else {
+    logger.lifecycle('google-services.json not found: push notifications are off in this build.')
+}
+
 // Debug simulator UI must never be copied into a release APK by a stale sync.
 // Release native code uses src/release, which contains no synthetic producer.
 tasks.register('verifyReleaseAssets') {

@@ -549,7 +549,7 @@ same transaction and account-work lock. The run ends as:
 
 | Status | When | Effect |
 |---|---|---|
-| `FLAGGED` | mock location, average speed above `max_speed_mps`, or 3+ impossible GPS jumps | `run_flags` rows (`MOCK_LOCATION`, `SPEED_LIMIT`, `GPS_JUMP`), nothing claimed, `user_stats` untouched |
+| `FLAGGED` | mock location, average speed above `max_speed_mps`, speed above `sustained_speed_mps` (default 7.0 m/s) over any `sustained_window_s` (default 60 s) window (`VEHICLE_PATTERN`; `SPEED_LIMIT` if also above `max_speed_mps`), or 3+ impossible GPS jumps | `run_flags` rows (`MOCK_LOCATION`, `SPEED_LIMIT`, `GPS_JUMP`), nothing claimed, `user_stats` untouched |
 | `REJECTED` | under 100 m of accepted movement (`TOO_SHORT`) | nothing claimed, no flag, run can still be discarded |
 | `VALID` | otherwise | cells claimed, `user_stats` updated |
 

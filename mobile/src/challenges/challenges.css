@@ -1,0 +1,26 @@
+.challenge-list { display: grid; gap: var(--sp-3); margin: 0; padding: 0; list-style: none; }
+.challenge-card { display: grid; gap: var(--sp-2); min-height: 48px; }
+.challenge-card p { margin: 0; }
+.challenge-card-top { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); min-width: 0; }
+.challenge-card-top strong { min-width: 0; overflow-wrap: anywhere; font-weight: 600; color: var(--text); }
+.challenge-badge-mini { display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto; padding: 2px 10px; border: 1px solid var(--accent-ring); border-radius: 999px; background: var(--accent-dim); color: var(--accent); font-size: var(--fs-small); font-weight: 600; }
+.challenge-badge-mini svg { width: 14px; height: 14px; }
+.challenge-meta { display: flex; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap; margin: 0; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.challenge-bar { height: 8px; overflow: hidden; border-radius: 999px; background: var(--fill-4, var(--line)); }
+.challenge-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width var(--motion-short, 200ms) var(--ease-standard, ease); }
+.challenge-detail { display: grid; gap: var(--sp-3); }
+.challenge-detail h1, .challenge-detail p { margin: 0; overflow-wrap: anywhere; }
+.challenge-desc { color: var(--text-2); }
+.challenge-hero { display: grid; gap: var(--sp-3); }
+.challenge-hero.is-complete { border-color: var(--accent-ring); background: var(--accent-dim); }
+.challenge-goal { color: var(--text-2); font-size: var(--fs-small); }
+.challenge-progress { font-variant-numeric: tabular-nums; }
+.challenge-progress strong { font: 600 var(--fs-title, 1.75rem)/1.1 var(--font-display, var(--font-body)); color: var(--text); }
+.challenge-progress span { color: var(--text-2); }
+.challenge-result { display: flex; align-items: center; gap: var(--sp-3); }
+.challenge-result strong { font-size: var(--fs-body); }
+.challenge-medal { display: grid; place-items: center; flex: 0 0 auto; width: 52px; height: 52px; border: 2px solid var(--accent); border-radius: 50%; color: var(--accent); }
+.challenge-medal svg { width: 26px; height: 26px; }
+.challenge-note { margin: 0 0 var(--sp-3); color: var(--text-2); }
+.challenge-value { margin-inline-start: auto; font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+.challenge-detail .rank { min-width: 24px; text-align: center; font-variant-numeric: tabular-nums; color: var(--text-2); }

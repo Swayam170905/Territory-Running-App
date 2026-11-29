@@ -2,8 +2,7 @@
 const h3=require('h3-js');
 const {Prisma}=require('@prisma/client');
 const {currentAccount,publicError}=require('../profile/common');
-const {canView}=require('../profile/privacy');
-const {haversine}=require('../runs/math');
+const {canView,homeCentre,inHomeArea}=require('../profile/privacy');
 const {coveringRanges}=require('./bbox');
 const {toCell}=require('./cells');
 const MAX_SPAN_DEG=0.1,MAX_MAP_CELLS=5000;
@@ -36,8 +35,8 @@ function createTerritoryService({prisma}){
       const cell=BigInt(r.h3).toString(16);if(!inBox(cell,box))continue;
       const own=r.owner_id===user.id;
       if(!own&&r.home_hex){// owners may hide territory around their home from everyone else
-        let home=homes.get(r.home_hex);if(!home){try{home=h3.cellToLatLng(BigInt(r.home_hex).toString(16));}catch{home=null;}homes.set(r.home_hex,home);}
-        const [lat,lng]=h3.cellToLatLng(cell);if(home&&haversine({lat,lng},{lat:home[0],lng:home[1]})<=r.hide_radius_m)continue;
+        const hk=r.home_hex+':'+r.hide_radius_m;let home=homes.get(hk);if(home===undefined){home=homeCentre({homeHex:r.home_hex,hideRadiusM:r.hide_radius_m});homes.set(hk,home);}
+        const [lat,lng]=h3.cellToLatLng(cell);if(inHomeArea(home,{lat,lng}))continue;
       }
       if(hexes.length>=MAX_MAP_CELLS){truncated=true;break;}
       const target={id:r.owner_id,displayName:r.display_name,deletionAt:r.deletion_at,suspendedAt:r.suspended_at,privacy:{profileVisibility:r.profile_visibility||'PRIVATE'}};

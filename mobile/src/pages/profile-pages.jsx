@@ -63,6 +63,7 @@ function ProfileForm({initial,options,regions,onSave}) {
     <Section title="Profile"><ListRow label="Display name" value={draft.displayName} onClick={()=>open('displayName')} disabled={busy}/>
       <ListRow label="Bio" value={draft.bio?'Edit':'Add'} onClick={()=>open('bio')} disabled={busy}>{draft.bio&&<small className="row-support" dir="auto">{draft.bio}</small>}</ListRow>
       <ListRow label="Home region" value={region?region.name:'Not set'} onClick={()=>open('homeRegionId')} disabled={busy}/></Section>
+    <Section title="Training"><ListRow to="/goals" icon="target" label="Goals" subtitle="Weekly, monthly and yearly targets"/><ListRow to="/you/gear" icon="run" label="Gear" subtitle="Track shoe mileage"/></Section>
     <Section title="Preferences"><ListRow id="preferredUnits" label="Distance units" value={draft.preferredUnits==='mi'?'Miles':'Kilometres'} onClick={()=>open('preferredUnits')} disabled={busy}/>
       <ListRow to="/you/privacy" label="Privacy" value="Visibility and consent"/></Section>
     {dirty&&<div className="save-actions"><span className="small" role="status">Unsaved changes</span><Button loading={busy} onClick={save}>{busy?'Saving…':'Save profile'}</Button></div>}
@@ -137,6 +138,8 @@ export function PrivacyPage() {
   }
   return <SettingsFrame title="Privacy"><ResourceState data={data} label="privacy choices"/>{data.phase==='ready'&&<>
     <PrivacyForm initial={data.value.privacy} save={body=>auth.api.request('/api/me/privacy',{method:'PATCH',body})}/>
+    <Section title="Home area"><ListRow to="/you/privacy/home" label="Hide my home area" value={data.value.privacy.homeSet?`On, ${data.value.privacy.hideRadiusM>=1000?data.value.privacy.hideRadiusM/1000+' km':data.value.privacy.hideRadiusM+' m'}`:'Off'}/></Section>
+    <Section title="Blocked runners"><ListRow to="/you/privacy/blocked" label="Blocked runners" value="Manage"/></Section>
     <Section title="Location consent"><ListRow to="/you/consent" label="Consent and history"/></Section>
     <p className="small">Withdrawing stops recording on this phone straight away. Other devices check the server before sending new points.</p>
     <Button variant="secondary" block disabled={busy} onClick={withdraw}>{busy?'Withdrawing…':'Withdraw location consent'}</Button>

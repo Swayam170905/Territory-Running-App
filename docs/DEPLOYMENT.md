@@ -32,8 +32,24 @@ Required environment variables (see `server/.env.example`, placeholders only):
 | `WEB_BASE_URL` | the website origin, HTTPS |
 | `MAIL_TRANSPORT=smtp`, `SMTP_*` | real transactional mail account (verification and reset emails) |
 | `GOOGLE_WEB_CLIENT_ID` | see section 4 |
-| `TRUST_PROXY` | `1` when behind one load balancer/proxy (needed so rate limits see client IPs) |
-| `MIN_APP_VERSION` | lowest accepted `versionCode` |
+| `TRUST_PROXY` | **Required in production** (startup fails if unset). Number of reverse proxies in front of the API: `1` behind one load balancer (Render, Railway, Fly, Caddy, nginx), `0` only when clients connect directly. A wrong `0` behind a proxy puts every user in one rate-limit bucket |
+| `MIN_APP_VERSION` | lowest accepted `versionCode` (default `6`) |
+
+Optional variables and safe defaults (all validated at startup):
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `API_RATE_LIMIT_MAX` / `API_RATE_LIMIT_WINDOW_MS` | `100` / `60000` | general API limit per client IP per window |
+| `RUN_WRITE_LIMIT` | `1200` | run writes per account per 15 min |
+| `PROFILE_WRITE_LIMIT`, `EXPORT_REQUEST_LIMIT` | `30`, `3` | profile writes / data-export requests |
+| `KUDOS_WRITE_LIMIT`, `COMMENT_WRITE_LIMIT`, `REPORT_WRITE_LIMIT` | `120`, `30`, `10` | per account per 15 minutes: kudos give/remove, comment create/delete, content reports |
+| `POINT_RETENTION_DAYS` | `365` | raw GPS points kept before purge |
+| `SHUTDOWN_TIMEOUT_MS` | `10000` | grace period on SIGTERM (1000-120000) |
+| `REQUIRE_VERIFIED_EMAIL_FOR_RUNS` | `true` in production | `true` or `false` |
+| `LOCATION_CONSENT_VERSION`, `TERMS_VERSION`, `PRIVACY_POLICY_VERSION` | dated defaults | bump when the legal text changes |
+| `SMTP_PORT` | `587` | STARTTLS; `465` uses implicit TLS |
+| `ALLOW_LOOPBACK_HOST` | unset | `true` to bind 127.0.0.1 behind a local proxy |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | none | seed script only, not read by the running API |
 
 The server refuses to start on weak or missing secrets, `http:` CORS origins, loopback `HOST`, or
 non-SMTP mail in production. Startup errors name the variable, never its value.
@@ -49,10 +65,24 @@ APK downloads are served from `server/storage/apk`; mount a persistent volume th
 on object storage and register that URL. Register a release:
 `cd server && npm run release:register -- --file <apk> --version-name X --version-code N`.
 
+### Campus networks and the auth IP limit
+Login/register/reset are limited per account (10 per 15 min) and per client IP (50 per 15 min, fixed
+in code). A campus or hostel network often puts hundreds of students behind one NAT address, so
+launch events can hit the IP limit and show "Too many requests" to many people at once. Mitigations:
+set `TRUST_PROXY` correctly (otherwise the limit is shared by everyone), ask students to stay signed
+in (refresh tokens avoid repeated logins), and raise `authIpRateLimitMax` in `server/src/config.js`
+if a venue needs it. The limiter is per process; with several instances the effective limit multiplies.
+
 ## 3. HTTPS
 Terminate TLS at the platform or a reverse proxy (Caddy, nginx, cloud load balancer) with a valid
 certificate (Let's Encrypt is fine). Redirect HTTP to HTTPS. Verify with
 `curl -fsS https://YOUR_API_ORIGIN/api/ready`. Android release builds will not connect to plain HTTP.
+
+Verification and reset emails currently open the app through the custom schemes
+`territoryrun://verify` and `territoryrun://reset`, which another installed app could claim. Once the
+site is on HTTPS, switch to verified Android App Links: host `https://YOUR_WEBSITE_ORIGIN/.well-known/assetlinks.json`
+(package `com.territoryrunning.app`, release SHA-256 fingerprint), add `android:autoVerify="true"`
+https intent filters, and point the email links at `WEB_BASE_URL`. This is an owner step before a public launch.
 
 ## 4. Google sign-in (OAuth consent screen)
 1. Google Cloud Console: create or choose a project.
@@ -76,6 +106,16 @@ certificate (Let's Encrypt is fine). Redirect HTTP to HTTPS. Verify with
   `VITE_DOWNLOAD_URL=https://YOUR_WEBSITE_ORIGIN/#download`.
   Build with `TERRITORY_RELEASE_BUILD=true`, which makes the build fail unless the API URL is public HTTPS.
 
+## Map tiles (before public launch)
+The default tile source is `tile.openstreetmap.org`, whose usage policy forbids heavy or app-scale use. It is fine for development only. Before launch set, in the release build environment (never in git):
+`VITE_TILE_URL=https://PROVIDER/.../{z}/{x}/{y}.png` (https, with `{z}`, `{x}`, `{y}`; invalid values fall back to OSM) and `VITE_TILE_ATTRIBUTION=Provider name` (plain text). The OpenStreetMap credit is always shown next to it.
+Options (free-tier limits were NOT verified here; check each provider's own pricing page and terms before choosing):
+- Self-hosted (OpenMapTiles/Protomaps behind your CDN): no per-request fees, full control, you run and update it. Best long-term.
+- MapTiler: hosted, free tier exists with a monthly request cap and, usually, non-commercial limits. Needs an API key in the URL, which ships inside the app: restrict the key by origin/app and treat it as public.
+- Stadia Maps: hosted, free tier exists but may be limited to non-commercial use. Check the terms; auth is by domain or key.
+Exact free-tier limits were not verified (no web access overnight): check each provider's own pricing and terms pages before choosing.
+If tiles fail the map shows "Map tiles unavailable, your territory still shows." Tiles use a wider in-memory buffer (`keepBuffer`), and the provider's HTTP cache headers handle the rest.
+
 ## 6. Signing the release APK (owner steps; nothing here creates a key for you)
 Keep the keystore and passwords out of git and back them up: losing the key means users cannot update.
 ```
@@ -95,15 +135,17 @@ cd ../../server && npm run release:register -- --file /tmp/territory-0.0.0.apk -
 ```
 Never commit the APK or keystore. Use the same keystore for every release.
 
-## 7. Push notifications (FCM) – not yet built
-The app has an in-app notification centre; device push is **not implemented** because it needs a
-`device_tokens` table (schema change) and a Capacitor plugin. When approved, the owner must:
-1. Create a Firebase project; add an Android app with package `com.territoryrunning.app` (add the release SHA-1).
-2. Download `google-services.json` into `mobile/android/app/` (gitignored; never commit it).
-3. Create a service account with the *Firebase Cloud Messaging API (V1)* role; store its JSON in the
-   server environment as a secret, not in git.
-4. Developers then add `@capacitor/push-notifications`, the Google services Gradle plugin, the
-   Android 13+ `POST_NOTIFICATIONS` permission request, token storage and FCM HTTP v1 sending.
+## 7. Push notifications (FCM)
+Built and **off by default**. Without the steps below the API logs one line at startup
+(`Push notifications are off: FCM credentials are not configured.`), sends nothing, and the app and APK build
+and run normally (the Settings > Notifications screen then says push is not available in this build; in-app
+notifications keep working). Owner steps, in order:
+1. Firebase console: create a project; add an Android app with package `com.territoryrunning.app` (add the release SHA-1 and the debug SHA-1 you test with).
+2. Download `google-services.json` into `mobile/android/app/` (gitignored; never commit it). The Gradle build applies the Google services plugin only when this file exists, so rebuild the APK after adding it (`npm run build && npx cap sync android` in `mobile/`, then Gradle).
+3. Project settings > Service accounts > generate a new private key (JSON). The account needs the *Firebase Cloud Messaging API (V1)* permission (the default Firebase admin SDK account has it).
+4. Give the API the key as a secret, never in git: `FCM_SERVICE_ACCOUNT_FILE=/run/secrets/fcm.json` (path to the file) or, on hosts without files, `FCM_SERVICE_ACCOUNT_JSON` (the file content). Optional `FCM_PROJECT_ID` overrides `project_id` from the key. Restart the API; the startup line now says FCM is configured. A malformed key stops the start with a message that never prints the key.
+5. Verify on a real phone: sign in, finish a run, accept the notification explainer, then have another account give kudos while the app is in the background.
+Behaviour to know: the server sends through `fcm.googleapis.com` (HTTP v1, OAuth token signed with the service-account key, cached); tokens Google reports as unregistered are deleted; at most 5 devices per account and 30 pushes per account per hour; quiet hours (per user, with the phone's UTC offset) drop the push but keep the in-app notification; repeated kudos on one run within an hour collapse into one notification and one push; PRIVATE runners are never named in text or payload. Push content: title and short body plus `data` (`type`, `notificationId`, `targetKind`, `targetId`); nothing else.
 
 ## 8. Operations
 - Logs are one JSON line per request (`level, time, requestId, method, route, status, durationMs`);

@@ -77,10 +77,25 @@ it('STEP06 summary shows hexes claimed, taken from others and lost for a validat
 });
 it('STEP06 flagged and short runs explain why nothing was claimed, with no tiles',async()=>{
  setup(<RunSummaryPage/>,{state:'IDLE',lastFinished:{run:{id:'one',distanceM:420,durationS:200,status:'FLAGGED'}}},async()=>claimBody('FLAGGED',{},{flags:[{reason:'MOCK_LOCATION',status:'OPEN'}]}),'/run/summary');
- expect(await screen.findByRole('heading',{name:'Held for review'})).toBeVisible();expect(screen.getByText(/No territory was claimed. Mock location was detected/)).toBeVisible();expect(document.querySelector('.claim-grid')).toBeNull();expect(screen.getByText(/Nothing to do right now/)).toBeVisible();expect(document.querySelector('.claim-hero')).toBeNull();
+ expect(await screen.findByRole('heading',{name:'Held for review'})).toBeVisible();expect(screen.getByText(/No territory was claimed. We saw a mock or fake location/)).toBeVisible();expect(document.querySelector('.claim-grid')).toBeNull();expect(screen.getByText(/Turn off any mock-location app/)).toBeVisible();expect(document.querySelector('.claim-hero')).toBeNull();
 });
 it('STEP06 a failed result load is retryable and a short run is explained',async()=>{
  let fail=true;setup(<RunSummaryPage/>,{state:'IDLE',lastFinished:{run:{id:'one',distanceM:30,durationS:60,status:'REJECTED'}}},async()=>{if(fail)throw Error('Offline. Try again.');return claimBody('REJECTED',{},{reasons:['TOO_SHORT']});},'/run/summary');
  const retry=await screen.findByRole('button',{name:'Retry'});fail=false;await userEvent.setup().click(retry);
  expect(await screen.findByRole('heading',{name:'Too short to claim'})).toBeVisible();expect(screen.getByText(/about 100 m/)).toBeVisible();expect(screen.getByText(/Go a little further next time/)).toBeVisible();
+});
+it('RUNERR-05 a run the server no longer has shows Keep a copy and a confirmed Discard',async()=>{
+ const f=setup(<RunPage/>,{state:'FINISHING',deadRun:{runId:'x'},sync:'blocked'});
+ f.recorder.keepCopy=vi.fn(async()=>{});f.recorder.discardUnsent=vi.fn(async()=>{});
+ expect(screen.getByText('This run can no longer be uploaded')).toBeVisible();expect(screen.queryByRole('button',{name:'Retry sync'})).toBeNull();
+ await f.user.click(screen.getByRole('button',{name:'Keep a copy'}));expect(f.recorder.keepCopy).toHaveBeenCalledOnce();expect(await screen.findByText(/Copy shared/)).toBeVisible();
+ await f.user.click(screen.getByRole('button',{name:'Discard…'}));expect(f.recorder.discardUnsent).not.toHaveBeenCalled();
+ await f.user.click(screen.getByRole('button',{name:'Discard run'}));expect(f.recorder.discardUnsent).toHaveBeenCalledOnce();
+});
+it('SOCIAL-02 summary offers an optional Edit run row that never replaces Done, and detail shows reactions',async()=>{
+ const run={id:'one',title:null,description:null,perceivedEffort:null,hiddenFromFeed:false,distanceM:420,durationS:200,status:'VALID',startedAt:'2026-11-13T00:00:00Z',routeSegments:[],social:{kudosCount:3,gaveKudos:false,commentCount:2}};
+ const f=setup(<RunSummaryPage/>,{state:'IDLE',lastFinished:{run}},async path=>path.endsWith('/claim')?claimBody('VALID',{claimed:1,captured:1,capturedFromOthers:0,lost:0,heldNow:1,onCooldown:0}):path.startsWith('/api/runs/one')?{run}:{},'/run/summary');
+ expect(await screen.findByRole('button',{name:/Edit run/})).toBeVisible();expect(screen.getByRole('link',{name:'Done'})).toBeVisible();
+ await f.user.click(screen.getByRole('link',{name:'View run detail'}));
+ expect(await screen.findByText('3 kudos from runners who follow you.')).toBeVisible();expect(screen.getByRole('button',{name:/Comments/})).toBeVisible();
 });

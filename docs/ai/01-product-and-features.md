@@ -16,7 +16,8 @@ Audience: everyday runners, 16+ who are not hardcore gamers. The app must feel l
 | History, splits, records, stats chart, achievements | built |
 | In-app notifications, badges | built |
 | Light and dark theme, first-run explainer | built, UI quality is the main gap |
-| Goals, gear, challenges, clubs, kudos/comments, notification preferences, push | NOT built: need approved schema (see 02) |
+| Goals, challenges, notification preferences, push | built (goals: progress derived from runs; challenges: owner-created, join/leave, derived progress, team-only, leaderboard; push: FCM HTTP v1, quiet hours) |
+| Gear (shoes) | Built: /you/gear screen, shoe picker on Edit run, derived mileage, retire warning and one-time notification. Clubs: not built |
 
 ## Screens (routes in mobile/src/App.jsx)
 Auth: /welcome /signup /login /forgot /reset /verify. Tabs: /home /workout /community /settings /you. Run: /run /run/summary /run/history /run/history/:id. Others: /map /stats /notifications, settings sub-pages (methods, sessions, export, delete, password, profile, privacy, consent), /you/privacy /you/consent.

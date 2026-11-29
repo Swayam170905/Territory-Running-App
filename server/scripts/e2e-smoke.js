@@ -7,7 +7,7 @@ const {once}=require('node:events');
 const assert=require('node:assert/strict');
 const {PrismaClient}=require('@prisma/client');
 const {Pool}=require('pg');
-const {testDatabaseConfig}=require('../db-tests/helpers');
+const {testDatabaseConfig,runPrisma}=require('../db-tests/helpers');
 const {readConfig}=require('../src/config');
 const {createApp}=require('../src/app');
 
@@ -17,6 +17,9 @@ async function main(){
   try{
     const {rows:[id]}=await pool.query("SELECT current_database() AS name,current_setting('server_version_num')::int AS v");
     assert.equal(id.name,isolated.database);assert.equal(Math.floor(id.v/10000),16);
+    // A freshly recreated disposable DB is empty: apply migrations (guarded database only).
+    const {rows:[tbl]}=await pool.query("SELECT count(*)::int AS n FROM pg_tables WHERE schemaname='public'");
+    if(tbl.n===0)runPrisma(['migrate','deploy'],isolated.connectionString);
     const config=readConfig({...process.env,NODE_ENV:'test',DATABASE_URL:isolated.connectionString,MAIL_TRANSPORT:'outbox',WEB_BASE_URL:'http://localhost:5173',
       CORS_ORIGINS:'http://localhost:5173',JWT_ACCESS_SECRET:randomBytes(48).toString('base64url'),REFRESH_TOKEN_DERIVATION_SECRET:randomBytes(48).toString('base64url'),MIN_APP_VERSION:'6',REQUIRE_VERIFIED_EMAIL_FOR_RUNS:'false'});
     config.rateLimitMax=10000;config.authRateLimitMax=1000;config.authIpRateLimitMax=1000;

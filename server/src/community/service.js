@@ -1,4 +1,5 @@
 'use strict';
+const {buildRoutePreview}=require('../runs/preview');
 const crypto=require('node:crypto');
 const {Prisma}=require('@prisma/client');
 const {currentAccount,publicError}=require('../profile/common');
@@ -19,15 +20,33 @@ function decode(cursor){
 const targetOf=row=>({id:row.id,displayName:row.display_name,deletionAt:row.deletion_at,suspendedAt:row.suspended_at,
   privacy:{profileVisibility:row.profile_visibility||'PRIVATE',appearOnLeaderboards:row.appear_on_leaderboards===true}});
 const person=(viewer,row,isFollower)=>{
-  const visible=viewer.id===row.id||canView(viewer,targetOf(row),{isFollower});
+  const visible=viewer.id===row.id||(!row.blocked&&canView(viewer,targetOf(row),{isFollower}));
   return {id:visible?row.id:null,displayName:visible?row.display_name:'Runner',avatarId:visible?row.avatar_id:0,avatarColor:visible?row.avatar_color:'#5A5F58',canOpen:visible};
 };
 
-function createCommunityService({prisma,clock=()=>new Date()}){
+// True when either runner has blocked the other (rows are then masked or removed).
+const blockedSql=(viewerId,col)=>Prisma.sql`EXISTS(SELECT 1 FROM user_blocks bl WHERE (bl.blocker_id=${viewerId}::uuid AND bl.blocked_id=${col}) OR (bl.blocker_id=${col} AND bl.blocked_id=${viewerId}::uuid))`;
+
+// Kudos/comment counters and whether the viewer gave kudos, as extra columns of a run query (alias r). Blocked runners' kudos and comments are not counted for the viewer.
+const kudosColumns=viewerId=>Prisma.sql`(SELECT count(*)::int FROM run_kudos k WHERE k.run_id=r.id AND NOT ${blockedSql(viewerId,Prisma.sql`k.user_id`)}) AS kudos_count,
+  EXISTS(SELECT 1 FROM run_kudos k WHERE k.run_id=r.id AND k.user_id=${viewerId}::uuid) AS gave_kudos,
+  (SELECT count(*)::int FROM run_comments c WHERE c.run_id=r.id AND c.deleted_at IS NULL AND NOT ${blockedSql(viewerId,Prisma.sql`c.user_id`)}) AS comment_count`;
+const kudosDto=r=>({social:{kudosCount:r.kudos_count,gaveKudos:r.gave_kudos,commentCount:r.comment_count}});
+async function isBlocked(tx,a,b){
+  return Boolean(await tx.userBlock.findFirst({where:{OR:[{blockerId:a,blockedId:b},{blockerId:b,blockedId:a}]},select:{blockerId:true}}));
+}
+
+function createCommunityService({prisma,clock=()=>new Date(),hooks={}}){
+  const hook=(name,...args)=>hooks[name]?.(...args);
   const read=(req,task)=>prisma.$transaction(async tx=>task(tx,await currentAccount(tx,req)),{timeout:20000});
   const lockTeam=(tx,teamId)=>tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${'team:'+teamId},0))`;
   const lockFollows=(tx,userId)=>tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${'follows:'+userId},0))`;
 
+  // Team notices name a runner only when their profile is not PRIVATE (same rule as follow notices).
+  async function noticeName(tx,user){
+    const vis=(await tx.userPrivacySetting.findUnique({where:{userId:user.id},select:{profileVisibility:true}}))?.profileVisibility||'PRIVATE';
+    return vis==='PRIVATE'?'A runner':user.displayName;
+  }
   async function activeSeason(tx){
     const now=clock();
     return tx.season.findFirst({where:{status:'ACTIVE',startsAt:{lte:now},endsAt:{gt:now}},orderBy:{startsAt:'desc'}});
@@ -49,7 +68,7 @@ function createCommunityService({prisma,clock=()=>new Date()}){
     return Prisma.sql`SELECT user_id, ${sel} AS value FROM runs WHERE status='VALID' AND deleted_at IS NULL AND started_at>=${since} GROUP BY user_id`;
   }
   async function ranked(tx,user,{metric,period,scope,limit,offset,teamId,since}){
-    const scopeSql=scope==='following'?Prisma.sql`AND (u.id=${user.id}::uuid OR EXISTS(SELECT 1 FROM follows f WHERE f.follower_id=${user.id}::uuid AND f.followee_id=u.id))`
+    const scopeSql=scope==='following'?Prisma.sql`AND (u.id=${user.id}::uuid OR EXISTS(SELECT 1 FROM follows f WHERE f.follower_id=${user.id}::uuid AND f.followee_id=u.id AND f.status='ACCEPTED'))`
       :scope==='team'?Prisma.sql`AND EXISTS(SELECT 1 FROM team_members tm WHERE tm.user_id=u.id AND tm.team_id=${teamId}::uuid)`:Prisma.empty;
     const base=Prisma.sql`
       WITH v AS (${valueSql(metric,since)}),
@@ -57,14 +76,17 @@ function createCommunityService({prisma,clock=()=>new Date()}){
         SELECT u.id, u.display_name, u.avatar_id, u.avatar_color, u.deletion_at, u.suspended_at,
           p.profile_visibility, p.appear_on_leaderboards, v.value,
           RANK() OVER (ORDER BY v.value DESC) AS rank,
-          EXISTS(SELECT 1 FROM follows f WHERE f.follower_id=${user.id}::uuid AND f.followee_id=u.id) AS is_follower_of
+          EXISTS(SELECT 1 FROM follows f WHERE f.follower_id=${user.id}::uuid AND f.followee_id=u.id AND f.status='ACCEPTED') AS is_follower_of,
+          ${blockedSql(user.id,Prisma.sql`u.id`)} AS blocked
         FROM v JOIN users u ON u.id=v.user_id JOIN user_privacy_settings p ON p.user_id=u.id
         WHERE p.appear_on_leaderboards AND u.deletion_at IS NULL AND u.suspended_at IS NULL AND v.value>0 ${scopeSql})`;
     const rows=await tx.$queryRaw`${base} SELECT *, (SELECT count(*) FROM board)::int AS total FROM board ORDER BY value DESC, id ASC LIMIT ${limit} OFFSET ${offset}`;
     const mineRows=await tx.$queryRaw`${base} SELECT value::text, rank::int FROM board WHERE id=${user.id}::uuid`;
+    let total=rows[0]?.total||0;
+    if(!rows.length&&offset>0)total=(await tx.$queryRaw`${base} SELECT count(*)::int AS total FROM board`)[0].total;
     const entries=rows.map(r=>({rank:Number(r.rank),value:Number(r.value),isMe:r.id===user.id,
       ...person(user,r,r.is_follower_of)}));
-    return {entries,total:rows[0]?.total||0,me:mineRows[0]?{rank:Number(mineRows[0].rank),value:Number(mineRows[0].value)}:null};
+    return {entries,total,me:mineRows[0]?{rank:Number(mineRows[0].rank),value:Number(mineRows[0].value)}:null};
   }
   async function viewerOptedIn(tx,user){
     const row=await tx.userPrivacySetting.findUnique({where:{userId:user.id},select:{appearOnLeaderboards:true}});
@@ -108,7 +130,8 @@ function createCommunityService({prisma,clock=()=>new Date()}){
       const rows=await tx.$queryRaw`
         SELECT u.id, u.display_name, u.avatar_id, u.avatar_color, u.deletion_at, u.suspended_at, p.profile_visibility, p.appear_on_leaderboards,
           s.hexes_held, s.distance_m::text AS distance_m, s.final_rank,
-          EXISTS(SELECT 1 FROM follows f WHERE f.follower_id=${user.id}::uuid AND f.followee_id=u.id) AS is_follower_of
+          EXISTS(SELECT 1 FROM follows f WHERE f.follower_id=${user.id}::uuid AND f.followee_id=u.id AND f.status='ACCEPTED') AS is_follower_of,
+          ${blockedSql(user.id,Prisma.sql`u.id`)} AS blocked
         FROM season_scores s JOIN users u ON u.id=s.user_id JOIN user_privacy_settings p ON p.user_id=u.id
         WHERE s.season_id=${last.id}::uuid AND p.appear_on_leaderboards AND u.deletion_at IS NULL AND u.suspended_at IS NULL
         ORDER BY s.final_rank ASC, u.id ASC LIMIT 10`;
@@ -117,74 +140,122 @@ function createCommunityService({prisma,clock=()=>new Date()}){
     return {season:seasonDto(season,now),lastSeason:last&&{...seasonDto(last,now),results}};
   });
 
-  // Follows
+  // Follows. status ACCEPTED grants the follower view rights; PENDING (a request to a FOLLOWERS profile) grants nothing.
   const search=(req,{q})=>read(req,async(tx,user)=>{
     const like=q.replace(/[\\%_]/g,m=>'\\'+m)+'%';
     const rows=await tx.$queryRaw`
       SELECT u.id::text AS id, u.display_name, u.avatar_id, u.avatar_color,
-        EXISTS(SELECT 1 FROM follows f WHERE f.follower_id=${user.id}::uuid AND f.followee_id=u.id) AS following
+        (SELECT f.status::text FROM follows f WHERE f.follower_id=${user.id}::uuid AND f.followee_id=u.id) AS follow_status
       FROM users u JOIN user_privacy_settings p ON p.user_id=u.id
       WHERE p.profile_visibility IN ('PUBLIC','FOLLOWERS') AND u.deletion_at IS NULL AND u.suspended_at IS NULL
-        AND u.id<>${user.id}::uuid AND lower(u.display_name) LIKE lower(${like})
+        AND u.id<>${user.id}::uuid AND lower(u.display_name) LIKE lower(${like}) AND NOT ${blockedSql(user.id,Prisma.sql`u.id`)}
       ORDER BY u.display_name ASC, u.id ASC LIMIT 20`;
-    return {users:rows.map(r=>({id:r.id,displayName:r.display_name,avatarId:r.avatar_id,avatarColor:r.avatar_color,following:r.following}))};
+    return {users:rows.map(r=>({id:r.id,displayName:r.display_name,avatarId:r.avatar_id,avatarColor:r.avatar_color,following:r.follow_status==='ACCEPTED',requested:r.follow_status==='PENDING'}))};
   });
   async function target(tx,user,id){
     if(id===user.id)fail(400,'INVALID_TARGET','You cannot follow yourself.');
     const row=await tx.user.findUnique({where:{id},select:{id:true,deletionAt:true,suspendedAt:true,privacy:{select:{profileVisibility:true}}}});
-    // Private accounts are not discoverable, so they cannot be followed.
-    if(!row||row.deletionAt||row.suspendedAt||(row.privacy?.profileVisibility||'PRIVATE')==='PRIVATE')fail(404,'NOT_FOUND','This runner was not found.');
+    // Private accounts are not discoverable, so they cannot be followed. A block in either direction looks like a missing account.
+    if(!row||row.deletionAt||row.suspendedAt||(row.privacy?.profileVisibility||'PRIVATE')==='PRIVATE'||await isBlocked(tx,user.id,id))fail(404,'NOT_FOUND','This runner was not found.');
     return row;
   }
+  const followState=status=>({following:status==='ACCEPTED',requested:status==='PENDING',status:status||null});
   const follow=(req,id)=>read(req,async(tx,user)=>{
-    await target(tx,user,id);
+    const row=await target(tx,user,id);
     await lockFollows(tx,user.id);
-    if(await tx.follow.findUnique({where:{followerId_followeeId:{followerId:user.id,followeeId:id}}}))return {following:true};
+    // Re-check inside the lock: a block committed while we waited must win.
+    if(await isBlocked(tx,user.id,id))fail(404,'NOT_FOUND','This runner was not found.');
+    const existing=await tx.follow.findUnique({where:{followerId_followeeId:{followerId:user.id,followeeId:id}}});
+    if(existing)return followState(existing.status);
     if(await tx.follow.count({where:{followerId:user.id}})>=MAX_FOLLOWING)fail(409,'FOLLOW_LIMIT','You follow the maximum number of runners.');
-    await tx.follow.create({data:{followerId:user.id,followeeId:id}});
-    // Private runners are not named to the person they follow.
-    const vis=(await tx.userPrivacySetting.findUnique({where:{userId:user.id},select:{profileVisibility:true}}))?.profileVisibility||'PRIVATE';
-    const who=vis==='PRIVATE'?'A runner':user.displayName;
-    if(!await tx.notification.findFirst({where:{userId:id,type:'SYSTEM',title:'New follower',body:`${who} started following you.`,readAt:null}}))
-      await notify(tx,id,{type:'SYSTEM',title:'New follower',body:`${who} started following you.`});
-    return {following:true};
+    // FOLLOWERS profiles approve each request; PUBLIC profiles accept immediately (today's behaviour).
+    const status=row.privacy.profileVisibility==='FOLLOWERS'?'PENDING':'ACCEPTED';
+    await tx.follow.create({data:{followerId:user.id,followeeId:id,status}});
+    if(status==='PENDING'){await hook('followRequested',tx,{followerId:user.id,followeeId:id});return followState(status);}
+    await hook('followed',tx,{followerId:user.id,followeeId:id});
+    return followState(status);
   });
+  // Also cancels a pending request.
   const unfollow=(req,id)=>read(req,async(tx,user)=>{
     await tx.follow.deleteMany({where:{followerId:user.id,followeeId:id}});
-    return {following:false};
+    return {following:false,requested:false,status:null};
   });
   const relations=(kind)=>(req,q)=>read(req,async(tx,user)=>{
     const cur=decode(q.cursor),mineCol=kind==='followers'?Prisma.sql`f.followee_id`:Prisma.sql`f.follower_id`,otherCol=kind==='followers'?Prisma.sql`f.follower_id`:Prisma.sql`f.followee_id`;
     const rows=await tx.$queryRaw`
       SELECT u.id::text AS id, u.display_name, u.avatar_id, u.avatar_color, u.deletion_at, u.suspended_at, p.profile_visibility, f.created_at AS at,
-        EXISTS(SELECT 1 FROM follows b WHERE b.follower_id=${user.id}::uuid AND b.followee_id=u.id) AS i_follow
+        EXISTS(SELECT 1 FROM follows b WHERE b.follower_id=${user.id}::uuid AND b.followee_id=u.id AND b.status='ACCEPTED') AS i_follow
       FROM follows f JOIN users u ON u.id=${otherCol} LEFT JOIN user_privacy_settings p ON p.user_id=u.id
-      WHERE ${mineCol}=${user.id}::uuid AND u.deletion_at IS NULL AND u.suspended_at IS NULL
+      WHERE ${mineCol}=${user.id}::uuid AND f.status='ACCEPTED' AND u.deletion_at IS NULL AND u.suspended_at IS NULL AND NOT ${blockedSql(user.id,Prisma.sql`u.id`)}
         ${cur?Prisma.sql`AND (f.created_at,u.id)<(${new Date(cur.t)},${cur.id}::uuid)`:Prisma.empty}
       ORDER BY f.created_at DESC, u.id DESC LIMIT ${q.limit+1}`;
     const page=rows.slice(0,q.limit),last=page.at(-1);
-    const [{count}]=await tx.$queryRaw`SELECT count(*)::int AS count FROM follows f JOIN users u ON u.id=${otherCol} WHERE ${mineCol}=${user.id}::uuid AND u.deletion_at IS NULL AND u.suspended_at IS NULL`;
+    const [{count}]=await tx.$queryRaw`SELECT count(*)::int AS count FROM follows f JOIN users u ON u.id=${otherCol} WHERE ${mineCol}=${user.id}::uuid AND f.status='ACCEPTED' AND u.deletion_at IS NULL AND u.suspended_at IS NULL AND NOT ${blockedSql(user.id,Prisma.sql`u.id`)}`;
     // A follower always sees a name only when the profile rules allow it; here the viewer follows them or they are public.
     return {count,users:page.map(r=>({...person(user,{...r,id:r.id},r.i_follow),following:r.i_follow,since:r.at})),
       nextCursor:rows.length>q.limit?encode({t:last.at.toISOString(),id:last.id}):null};
+  });
+  // Incoming requests to follow me (only meaningful when my profile is FOLLOWERS, but any leftover PENDING row is listed so it can be cleared).
+  const requests=(req,q)=>read(req,async(tx,user)=>{
+    const cur=decode(q.cursor);
+    const rows=await tx.$queryRaw`
+      SELECT u.id::text AS id, u.display_name, u.avatar_id, u.avatar_color, u.deletion_at, u.suspended_at, p.profile_visibility, f.created_at AS at,
+        EXISTS(SELECT 1 FROM follows b WHERE b.follower_id=${user.id}::uuid AND b.followee_id=u.id AND b.status='ACCEPTED') AS i_follow
+      FROM follows f JOIN users u ON u.id=f.follower_id LEFT JOIN user_privacy_settings p ON p.user_id=u.id
+      WHERE f.followee_id=${user.id}::uuid AND f.status='PENDING' AND u.deletion_at IS NULL AND u.suspended_at IS NULL AND NOT ${blockedSql(user.id,Prisma.sql`u.id`)}
+        ${cur?Prisma.sql`AND (f.created_at,u.id)<(${new Date(cur.t)},${cur.id}::uuid)`:Prisma.empty}
+      ORDER BY f.created_at DESC, u.id DESC LIMIT ${q.limit+1}`;
+    const page=rows.slice(0,q.limit),last=page.at(-1);
+    const [{count}]=await tx.$queryRaw`SELECT count(*)::int AS count FROM follows f JOIN users u ON u.id=f.follower_id WHERE f.followee_id=${user.id}::uuid AND f.status='PENDING' AND u.deletion_at IS NULL AND u.suspended_at IS NULL AND NOT ${blockedSql(user.id,Prisma.sql`u.id`)}`;
+    // requestId is the composite key's follower half; it lets the owner answer even when the requester's name is hidden (PRIVATE).
+    return {count,requests:page.map(r=>({...person(user,r,r.i_follow),requestId:r.id,requestedAt:r.at})),
+      nextCursor:rows.length>q.limit?encode({t:last.at.toISOString(),id:last.id}):null};
+  });
+  // The request id is the requester's user id; only requests addressed to me can be resolved (anything else is 404).
+  async function pendingRequest(tx,user,id,optional=false){
+    await lockFollows(tx,id);
+    const row=await tx.follow.findUnique({where:{followerId_followeeId:{followerId:id,followeeId:user.id}},select:{status:true,follower:{select:{deletionAt:true,suspendedAt:true}}}});
+    if(!row||row.follower.deletionAt||row.follower.suspendedAt||await isBlocked(tx,user.id,id)){if(optional)return null;fail(404,'NOT_FOUND','This request was not found.');}
+    return row;
+  }
+  const acceptRequest=(req,id)=>read(req,async(tx,user)=>{
+    const row=await pendingRequest(tx,user,id);
+    if(row.status==='PENDING'){
+      await tx.follow.update({where:{followerId_followeeId:{followerId:id,followeeId:user.id}},data:{status:'ACCEPTED'}});
+      await hook('followAccepted',tx,{followerId:id,followeeId:user.id});
+    }
+    return {status:'ACCEPTED'};
+  });
+  const declineRequest=(req,id)=>read(req,async(tx,user)=>{
+    // Idempotent: a request that is already gone (declined, withdrawn, blocked) answers the same; an accepted follower is never removed here.
+    const row=await pendingRequest(tx,user,id,true);
+    if(!row)return {status:'DECLINED'};
+    if(row.status!=='PENDING')fail(404,'NOT_FOUND','This request was not found.');
+    // The row is deleted (not kept as DECLINED): the requester is never told, and may ask again later.
+    await tx.follow.delete({where:{followerId_followeeId:{followerId:id,followeeId:user.id}}});
+    return {status:'DECLINED'};
   });
 
   const feed=(req,q)=>read(req,async(tx,user)=>{
     const cur=decode(q.cursor);
     const rows=await tx.$queryRaw`
-      SELECT r.id::text AS run_id, r.started_at, r.distance_m, r.duration_s,
+      SELECT r.id::text AS run_id, r.started_at, r.distance_m, r.duration_s, r.title, r.perceived_effort,
         u.id::text AS id, u.display_name, u.avatar_id, u.avatar_color, u.deletion_at, u.suspended_at, p.profile_visibility,
         (SELECT count(*)::int FROM run_hexes x WHERE x.run_id=r.id AND x.outcome IN ('CAPTURED','REFRESHED')) AS cells,
-        (SELECT count(*)::int FROM run_hexes x WHERE x.run_id=r.id AND x.outcome='CAPTURED') AS captured
+        (SELECT count(*)::int FROM run_hexes x WHERE x.run_id=r.id AND x.outcome='CAPTURED') AS captured,
+        p.hide_route, p.home_hex, p.hide_radius_m,
+        CASE WHEN p.hide_route=false THEN r.run_signals->'summary'->'routeSegments' END AS route_segments,
+        ${kudosColumns(user.id)}
       FROM follows f JOIN users u ON u.id=f.followee_id JOIN user_privacy_settings p ON p.user_id=u.id
       JOIN runs r ON r.user_id=u.id
-      WHERE f.follower_id=${user.id}::uuid AND r.status='VALID' AND r.deleted_at IS NULL AND r.ended_at IS NOT NULL
-        AND u.deletion_at IS NULL AND u.suspended_at IS NULL AND p.profile_visibility IN ('PUBLIC','FOLLOWERS')
+      WHERE f.follower_id=${user.id}::uuid AND f.status='ACCEPTED' AND r.status='VALID' AND r.deleted_at IS NULL AND r.ended_at IS NOT NULL AND NOT r.hidden_from_feed
+        AND u.deletion_at IS NULL AND u.suspended_at IS NULL AND p.profile_visibility IN ('PUBLIC','FOLLOWERS') AND NOT ${blockedSql(user.id,Prisma.sql`u.id`)}
         ${cur?Prisma.sql`AND (r.started_at,r.id)<(${new Date(cur.t)},${cur.id}::uuid)`:Prisma.empty}
       ORDER BY r.started_at DESC, r.id DESC LIMIT ${q.limit+1}`;
     const page=rows.slice(0,q.limit),last=page.at(-1);
     return {runs:page.map(r=>({id:r.run_id,startedAt:r.started_at,distanceM:r.distance_m,durationS:r.duration_s,cells:r.cells,captured:r.captured,
-      runner:person(user,r,true)})),nextCursor:rows.length>q.limit?encode({t:last.started_at.toISOString(),id:last.run_id}):null};
+      title:r.title,perceivedEffort:r.perceived_effort,...kudosDto(r),runner:person(user,r,true),
+      routePreview:buildRoutePreview(r.route_segments,{hideRoute:r.hide_route,homeHex:r.home_hex,hideRadiusM:r.hide_radius_m})})),nextCursor:rows.length>q.limit?encode({t:last.started_at.toISOString(),id:last.run_id}):null};
   });
 
   // Teams
@@ -217,7 +288,7 @@ function createCommunityService({prisma,clock=()=>new Date()}){
     try{await tx.teamMember.create({data:{userId:user.id,teamId:team.id,role:'MEMBER'}});}
     catch(e){if(e.code==='P2002')fail(409,'ALREADY_IN_TEAM','Leave your current team first.');throw e;}
     const cap=await tx.teamMember.findFirst({where:{teamId:team.id,role:'CAPTAIN'},select:{userId:true}});
-    if(cap&&cap.userId!==user.id)await notify(tx,cap.userId,{type:'SYSTEM',title:'New team member',body:`${user.displayName} joined ${team.name}.`});
+    if(cap&&cap.userId!==user.id)await notify(tx,cap.userId,{type:'TEAM',title:'New team member',body:`${await noticeName(tx,user)} joined ${team.name}.`,ref:{kind:'team',id:team.id}});
     return {team:teamDto(team,'MEMBER',count+1,true)};
   },{timeout:20000});
   const leaveTeam=req=>prisma.$transaction(async tx=>{
@@ -230,8 +301,8 @@ function createCommunityService({prisma,clock=()=>new Date()}){
     await tx.teamMember.delete({where:{userId:user.id}});
     const next=await tx.teamMember.findFirst({where:{teamId:m.teamId},orderBy:[{joinedAt:'asc'},{userId:'asc'}]});
     if(!next)await tx.team.delete({where:{id:m.teamId}});
-    else if(m.role==='CAPTAIN'){await tx.teamMember.update({where:{userId:next.userId},data:{role:'CAPTAIN'}});await notify(tx,next.userId,{type:'SYSTEM',title:'You are now team captain',body:`${user.displayName} left and you now lead the team.`});}
-    else{const cap=await tx.teamMember.findFirst({where:{teamId:m.teamId,role:'CAPTAIN'},select:{userId:true}});if(cap)await notify(tx,cap.userId,{type:'SYSTEM',title:'Team member left',body:`${user.displayName} left your team.`});}
+    else if(m.role==='CAPTAIN'){await tx.teamMember.update({where:{userId:next.userId},data:{role:'CAPTAIN'}});await notify(tx,next.userId,{type:'TEAM',title:'You are now team captain',body:`${await noticeName(tx,user)} left and you now lead the team.`,ref:{kind:'team',id:m.teamId}});}
+    else{const cap=await tx.teamMember.findFirst({where:{teamId:m.teamId,role:'CAPTAIN'},select:{userId:true}});if(cap)await notify(tx,cap.userId,{type:'TEAM',title:'Team member left',body:`${await noticeName(tx,user)} left your team.`,ref:{kind:'team',id:m.teamId}});}
     return {left:true};
   },{timeout:20000});
   const removeMember=(req,id)=>prisma.$transaction(async tx=>{
@@ -239,10 +310,12 @@ function createCommunityService({prisma,clock=()=>new Date()}){
     const me=await tx.teamMember.findUnique({where:{userId:user.id}});
     if(!me||me.role!=='CAPTAIN')fail(403,'FORBIDDEN','Only the team captain can remove members.');
     await lockTeam(tx,me.teamId);
+    const still=await tx.teamMember.findUnique({where:{userId:user.id}});
+    if(!still||still.teamId!==me.teamId||still.role!=='CAPTAIN')fail(403,'FORBIDDEN','Only the team captain can remove members.');
     if(id===user.id)fail(400,'INVALID_TARGET','Use leave team instead.');
     const r=await tx.teamMember.deleteMany({where:{userId:id,teamId:me.teamId}});
     if(!r.count)fail(404,'NOT_FOUND','That member was not found.');
-    await notify(tx,id,{type:'SYSTEM',title:'Removed from team',body:'The team captain removed you from the team.'});
+    await notify(tx,id,{type:'TEAM',title:'Removed from team',body:'The team captain removed you from the team.'});
     return {removed:true};
   },{timeout:20000});
   const members=req=>read(req,async(tx,user)=>{
@@ -250,14 +323,53 @@ function createCommunityService({prisma,clock=()=>new Date()}){
     if(!m)fail(404,'NO_TEAM','You are not in a team.');
     const rows=await tx.$queryRaw`
       SELECT u.id::text AS id, u.display_name, u.avatar_id, u.avatar_color, u.deletion_at, u.suspended_at, p.profile_visibility, tm.role, tm.joined_at,
-        EXISTS(SELECT 1 FROM follows f WHERE f.follower_id=${user.id}::uuid AND f.followee_id=u.id) AS is_follower_of,
+        EXISTS(SELECT 1 FROM follows f WHERE f.follower_id=${user.id}::uuid AND f.followee_id=u.id AND f.status='ACCEPTED') AS is_follower_of,
+        ${blockedSql(user.id,Prisma.sql`u.id`)} AS blocked,
         (SELECT count(*)::int FROM hex_ownership h WHERE h.owner_id=u.id AND COALESCE(p.appear_on_leaderboards,false)) AS hexes
       FROM team_members tm JOIN users u ON u.id=tm.user_id LEFT JOIN user_privacy_settings p ON p.user_id=u.id
       WHERE tm.team_id=${m.teamId}::uuid AND u.deletion_at IS NULL
       ORDER BY (tm.role='CAPTAIN') DESC, tm.joined_at ASC, u.id ASC LIMIT ${MAX_TEAM_MEMBERS}`;
     return {members:rows.map(r=>({...person(user,r,r.is_follower_of),role:r.role,joinedAt:r.joined_at,isMe:r.id===user.id,hexes:r.id===user.id||r.hexes?r.hexes:null}))};
   });
-  return {leaderboard,teamBoard,currentSeason,search,follow,unfollow,followers:relations('followers'),following:relations('following'),feed,
-    myTeam,createTeam,joinTeam,leaveTeam,removeMember,members};
+  // Team activity: totals and feed are derived from runs/run_hexes at read time. A member the viewer may not see
+  // (PRIVATE, or FOLLOWERS without a follow) is shown as "A runner" and never exposes id, avatar or route.
+  const teamActivity=(req,q)=>read(req,async(tx,user)=>{
+    const m=await tx.teamMember.findUnique({where:{userId:user.id}});
+    if(!m)fail(404,'NO_TEAM','You are not in a team.');
+    const cur=decode(q.cursor),since=periodStart('week',clock(),null);
+    const [tot]=await tx.$queryRaw`
+      SELECT COALESCE(sum(r.distance_m),0)::bigint AS distance_m, count(DISTINCT r.user_id)::int AS active,
+        (SELECT count(DISTINCT x.h3_index)::int FROM run_hexes x JOIN runs r2 ON r2.id=x.run_id JOIN team_members t2 ON t2.user_id=r2.user_id
+          JOIN users u2 ON u2.id=r2.user_id
+          WHERE t2.team_id=${m.teamId}::uuid AND r2.status='VALID' AND r2.deleted_at IS NULL AND r2.ended_at IS NOT NULL AND r2.started_at>=${since}
+            AND u2.deletion_at IS NULL AND u2.suspended_at IS NULL AND x.outcome IN ('CAPTURED','REFRESHED')) AS hexes
+      FROM runs r JOIN team_members tm ON tm.user_id=r.user_id JOIN users u ON u.id=r.user_id
+      WHERE tm.team_id=${m.teamId}::uuid AND r.status='VALID' AND r.deleted_at IS NULL AND r.ended_at IS NOT NULL AND r.started_at>=${since}
+        AND u.deletion_at IS NULL AND u.suspended_at IS NULL`;
+    const rows=await tx.$queryRaw`
+      SELECT r.id::text AS run_id, r.started_at, r.distance_m, r.duration_s,
+        u.id::text AS id, u.display_name, u.avatar_id, u.avatar_color, u.deletion_at, u.suspended_at, p.profile_visibility,
+        EXISTS(SELECT 1 FROM follows f WHERE f.follower_id=${user.id}::uuid AND f.followee_id=u.id AND f.status='ACCEPTED') AS is_follower_of,
+        ${blockedSql(user.id,Prisma.sql`u.id`)} AS blocked, r.title, r.perceived_effort,
+        (SELECT count(*)::int FROM run_hexes x WHERE x.run_id=r.id AND x.outcome IN ('CAPTURED','REFRESHED')) AS cells,
+        (SELECT count(*)::int FROM run_hexes x WHERE x.run_id=r.id AND x.outcome='CAPTURED') AS captured,
+        ${kudosColumns(user.id)}
+      FROM team_members tm JOIN users u ON u.id=tm.user_id LEFT JOIN user_privacy_settings p ON p.user_id=u.id
+      JOIN runs r ON r.user_id=u.id
+      WHERE tm.team_id=${m.teamId}::uuid AND r.status='VALID' AND r.deleted_at IS NULL AND r.ended_at IS NOT NULL
+        AND u.deletion_at IS NULL AND u.suspended_at IS NULL AND (u.id=${user.id}::uuid OR (NOT r.hidden_from_feed AND NOT ${blockedSql(user.id,Prisma.sql`u.id`)}))
+        ${cur?Prisma.sql`AND (r.started_at,r.id)<(${new Date(cur.t)},${cur.id}::uuid)`:Prisma.empty}
+      ORDER BY r.started_at DESC, r.id DESC LIMIT ${q.limit+1}`;
+    const page=rows.slice(0,q.limit),last=page.at(-1);
+    return {totals:{since,distanceM:Number(tot.distance_m),hexes:tot.hexes,activeMembers:tot.active,memberCount:await tx.teamMember.count({where:{teamId:m.teamId}})},
+      runs:page.map(r=>{const who=person(user,r,r.is_follower_of);
+        // A runner the viewer may not see exposes no run text, effort or social counters either.
+        return {id:r.run_id,startedAt:r.started_at,distanceM:r.distance_m,durationS:r.duration_s,cells:r.cells,captured:r.captured,
+          ...(who.canOpen?{title:r.title,perceivedEffort:r.perceived_effort,...kudosDto(r)}:{title:null,perceivedEffort:null,social:{kudosCount:0,gaveKudos:false,commentCount:0}}),isMe:r.id===user.id,
+          runner:who.canOpen?who:{...who,displayName:'A runner'}};}),
+      nextCursor:rows.length>q.limit?encode({t:last.started_at.toISOString(),id:last.run_id}):null};
+  });
+  return {leaderboard,teamBoard,currentSeason,search,follow,unfollow,followers:relations('followers'),following:relations('following'),feed,requests,acceptRequest,declineRequest,
+    myTeam,createTeam,joinTeam,leaveTeam,removeMember,members,teamActivity};
 }
 module.exports={createCommunityService,MAX_TEAM_MEMBERS,MAX_FOLLOWING,MAX_PAGE};

@@ -18,6 +18,7 @@ export function WorkoutPage() {
     <Section title="Your running">
       <ListRow to="/map" icon="layers" label="Territory map" subtitle="See what you hold and what is close"/>
       <ListRow to="/stats" icon="chart" label="Stats and badges" subtitle="Records, streaks and progress"/>
+      <ListRow to="/recap" icon="share" label="Recap" subtitle="Your week and year as a shareable card"/>
       <ListRow to="/run/history" icon="calendar" label="Run history"/>
     </Section>
     <p className="small workout-note">Recording needs location consent. You can change it any time in Privacy on the You tab.</p>

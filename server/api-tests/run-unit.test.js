@@ -28,3 +28,22 @@ test('PRIV-01 run owner-or-canView helper requires explicit shared scope and rou
 test('GPS-03 a long sequence of poor fixes never bridges the gap between accurate anchors',()=>{const samples=[point(0,0,0),...Array.from({length:39},(_,i)=>point(i+1,.0001,i+1,100)),point(40,.001,40)];const result=summarize(samples,signals,start,new Date(+start+41000));assert.equal(result.distanceM,0);assert.equal(result.routeSegments.length,2);assert.ok(result.gaps.some(g=>g.reason==='ACCURACY_GAP'));});
 
 test('CHEAT-14 configuration rejects invalid minimum versions, retention and write limits without echoing values',()=>{const {readConfig}=require('../src/config');const env={DATABASE_URL:'postgresql://test:test@localhost/disposable',CORS_ORIGINS:'http://localhost:5173',JWT_ACCESS_SECRET:'test-access-secret-01234567890123456789',REFRESH_TOKEN_DERIVATION_SECRET:'test-derivation-secret-98765432109876543210'};for(const [name,value] of [['MIN_APP_VERSION','0'],['POINT_RETENTION_DAYS','-1'],['RUN_WRITE_LIMIT','no']])assert.throws(()=>readConfig({...env,[name]:value}),new RegExp(name));const config=readConfig(env);assert.equal(config.minAppVersion,6);assert.equal(config.pointRetentionDays,365);assert.equal(config.consentVersions.LOCATION,'2026-11-13-run-v1');});
+const {peakWindowSpeed}=require('../src/runs/math');
+const M=1/111195; // degrees of latitude per metre
+const walk=(speed,seconds,step=5,from={seq:0,lat:0,sec:0})=>{const out=[];for(let t=0;t<=seconds;t+=step)out.push(point(from.seq+out.length,from.lat+speed*t*M,from.sec+t));return out;};
+test('ANTI-01 sustained driving mixed with idle time yields a peak window speed above 7 m/s',()=>{
+ const drive=walk(16,60),last=drive.at(-1),idle=Array.from({length:12},(_,i)=>point(drive.length+i,last.lat,60+(i+1)*5));
+ const result=summarize([...drive,...idle],signals,start,new Date(+start+130000));
+ assert.ok(result.peakWindowMps>7,String(result.peakWindowMps));
+ assert.ok(result.distanceM/result.durationS<7.5,'average over the whole run looks like a runner, only the window catches it');
+});
+test('ANTI-02 real runners (4, 5.5 and 6.5 m/s) and a short sprint are not flagged',()=>{
+ for(const speed of [4,5.5,6.5]){const r=summarize(walk(speed,300),signals,start,new Date(+start+300000));assert.ok(r.peakWindowMps<7,`${speed}: ${r.peakWindowMps}`);}
+ const sprint=[...walk(5,120),...walk(9,20,5,{seq:25,lat:5*120*M,sec:125})];// 20 s sprint at 9 m/s
+ assert.ok(summarize(sprint,signals,start,new Date(+start+150000)).peakWindowMps<7);
+});
+test('ANTI-03 peakWindowSpeed ignores windows shorter than the window and never bridges segments',()=>{
+ assert.equal(peakWindowSpeed([{t:0,d:0,start:true},{t:30000,d:900,start:false}],60000),0);
+ assert.equal(peakWindowSpeed([{t:0,d:0,start:true},{t:50000,d:100,start:false},{t:70000,d:5000,start:true},{t:100000,d:5100,start:false}],60000),0);
+ assert.equal(peakWindowSpeed([{t:0,d:0,start:true},{t:60000,d:600,start:false}],60000),10);
+});

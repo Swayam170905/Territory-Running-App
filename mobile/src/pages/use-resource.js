@@ -7,7 +7,7 @@ export function useResource(load) {
   const reload = useCallback(async () => {
     const id = ++sequence.current; setState(old => ({ ...old, phase: 'loading', error: '' }));
     try { const value = await load(); if (id === sequence.current) setState({ phase: 'ready', value, error: '' }); }
-    catch (error) { if (id === sequence.current) setState(old => ({ ...old, phase: 'error', error: friendlyMessage(error) })); }
+    catch (error) { if (id === sequence.current) setState(old => ({ ...old, phase: 'error', error: friendlyMessage(error), status: error?.status })); }
   }, [load]);
   useEffect(() => { reload(); return () => { sequence.current++; }; }, [reload]);
   return { ...state, reload };

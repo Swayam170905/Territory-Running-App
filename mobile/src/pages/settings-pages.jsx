@@ -6,7 +6,10 @@ import { DISCARD_CONFIRMATION } from '../auth/pending-work.js';
 import { AuthForm, Notice, newPasswordField } from '../components/forms.jsx';
 import { GoogleButton } from './auth-pages.jsx';
 import { useResource } from './use-resource.js';
-import { Avatar, Button, Dialog, EmptyState, ErrorState, ListRow, Section, Segmented, Skeleton } from '../ui/index.jsx';
+import { Avatar, Button, Dialog, EmptyState, ErrorState, ListRow, Section, Segmented, Skeleton, Switch } from '../ui/index.jsx';
+import { saveRunPrefs } from '../runs/prefs.js';
+import { voiceAvailable } from '../runs/live.js';
+import { useRunPrefs } from '../runs/live-effects.jsx';
 import { readTheme, saveTheme } from '../platform/theme.js';
 import { syncSystemBars } from '../platform/android.js';
 
@@ -18,6 +21,23 @@ export function ThemeSetting() {
   return <Section title="Appearance">
     <Segmented label="Theme" options={THEME_OPTIONS} value={choice} onChange={change}/>
     <p className="small">System follows your phone’s light or dark setting.</p>
+  </Section>;
+}
+
+const RUN_OPTIONS = [
+  ['keepAwake', 'Keep screen on while recording', 'Stops the screen from sleeping during a run. Uses more battery.'],
+  ['autoPause', 'Auto-pause when stopped', 'Pauses after about 20 seconds without moving and resumes when you move. Applies from your next run.'],
+  ['audioCues', 'Voice cue every distance unit', 'Speaks your time and pace at each km or mile.'],
+  ['liveSplits', 'Live splits and laps', 'Shows each km or mile and a Lap button on the Run screen.'],
+];
+export function RunSettings() {
+  const prefs = useRunPrefs(), voice = voiceAvailable();
+  return <Section title="Recording">
+    {RUN_OPTIONS.map(([key, label, help]) => <div key={key}>
+      <Switch label={label} checked={prefs[key]} onChange={event => saveRunPrefs({ [key]: event.target.checked })}/>
+      <p className="small">{help}{key === 'audioCues' && !voice ? ' Voice is not available on this phone.' : ''}</p>
+    </div>)}
+    <p className="small">These apply to this phone only. Recording and Finish work the same with all of them off.</p>
   </Section>;
 }
 
@@ -63,9 +83,10 @@ export function SettingsPage() {
       <ListRow to="/verify" label="Email verification" value={state.user.emailVerified ? 'Verified' : 'Needed'}/>
     </Section><Section title="Privacy & data">
       <ListRow to="/you/privacy" label="Privacy" value="Visibility and location"/>
-      <ListRow to="/notifications" label="Notifications" value="Activity inbox"/>
+      <ListRow to="/notifications" label="Notifications" value="Push and in-app"/>
       <ListRow to="/settings/export" label="Export my data"/>
     </Section></nav>
+    <RunSettings/>
     <ThemeSetting/>
     <SignOutControl/>
     <Section title="Danger zone" className="danger">

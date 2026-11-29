@@ -21,6 +21,8 @@ let authCount;
 let legacyUser;
 let legacyRefresh;
 let legacyReset;
+let legacyFollow;
+let legacyRun;
 
 before(async () => {
   await verifyEmptyDatabase(pool, config.database);
@@ -34,6 +36,11 @@ before(async () => {
     VALUES ($1, 'REFRESH', $2, now() + interval '1 day') RETURNING *`, [legacyUser.id, randomBytes(32).toString('hex')])).rows[0];
   legacyReset = (await pool.query(`INSERT INTO auth_tokens (user_id, kind, token_hash, expires_at)
     VALUES ($1, 'PASSWORD_RESET', $2, now() + interval '1 day') RETURNING *`, [legacyUser.id, randomBytes(32).toString('hex')])).rows[0];
+  // Current data that migration A must leave untouched: a follow edge and a run.
+  const legacyFollowee = await user(pool);
+  await pool.query('INSERT INTO follows (follower_id, followee_id) VALUES ($1, $2)', [legacyUser.id, legacyFollowee.id]);
+  legacyFollow = [legacyUser.id, legacyFollowee.id];
+  legacyRun = await run(pool, legacyUser.id);
   await pool.query(fs.readFileSync(path.join(serverRoot, 'prisma/migrations/20261112000000_auth_foundation/migration.sql'), 'utf8'));
   runPrisma(['migrate', 'resolve', '--applied', '20261112000000_auth_foundation'], config.connectionString);
   authCount = (await pool.query("SELECT count(*)::int AS n FROM information_schema.tables WHERE table_schema='public' AND table_name<>'_prisma_migrations'")).rows[0].n;
@@ -41,18 +48,18 @@ before(async () => {
 });
 after(async () => { await pool.end(); });
 
-test('Phase 1 has 26 tables; auth has 27; reviewed profile/privacy migration has exactly 30', async (t) => {
+test('Phase 1 has 26 tables; auth has 27; profile/privacy 30; migration B exactly 35; migration C (goals, challenges, gear) exactly 39', async (t) => {
   assert.equal(phase1Count, 26);
   assert.equal(authCount, 27);
   const { rows } = await pool.query(`
     SELECT table_name FROM information_schema.tables
     WHERE table_schema = 'public' AND table_name <> '_prisma_migrations' ORDER BY table_name
   `);
-  assert.equal(rows.length, 30);
-  t.diagnostic(`Verified application table count: Phase 1 = ${phase1Count}; auth = ${authCount}; profile/privacy = ${rows.length}`);
+  assert.equal(rows.length, 39);
+  t.diagnostic(`Verified application table count: Phase 1 = ${phase1Count}; auth = ${authCount}; migration B = 35; migration C (goals, challenges) = ${rows.length}`);
   assert.deepEqual(rows.map((row) => row.table_name), Object.keys(contract.columns).sort());
   const { rows: migrations } = await pool.query('SELECT migration_name, finished_at, rolled_back_at FROM _prisma_migrations');
-  assert.equal(migrations.length, 5);
+  assert.equal(migrations.length, 17);
   assert.ok(migrations.every((row) => row.finished_at && row.rolled_back_at === null));
   // A second deploy must be a no-op.
   runPrisma(['migrate', 'deploy'], config.connectionString);
@@ -131,7 +138,7 @@ test('AUTH-01 unique lower(email) expression index is valid and active alongside
   await rejectsSql(() => user(pool, { email: runner.email.toUpperCase() }), '23514', 'users_email_lowercase_check');
 });
 
-test('all 30 tables match the independent column, type and nullability contract', async () => {
+test('all 36 tables match the independent column, type and nullability contract', async () => {
   const { rows } = await pool.query(`
     SELECT c.relname AS table, a.attname AS column, format_type(a.atttypid, a.atttypmod) AS type,
            NOT a.attnotnull AS nullable
@@ -144,7 +151,7 @@ test('all 30 tables match the independent column, type and nullability contract'
   assert.deepEqual(rows, contract.expectedColumns());
 });
 
-test('all fourteen enums match the specified values and order', async () => {
+test('all eighteen enums match the specified values and order', async () => {
   const { rows } = await pool.query(`
     SELECT t.typname AS name, array_agg(e.enumlabel::text ORDER BY e.enumsortorder) AS labels
     FROM pg_type t JOIN pg_enum e ON e.enumtypid = t.oid
@@ -183,8 +190,12 @@ test('UUID defaults, timestamp defaults, identity columns and all explicit defau
     'run_flags.status': `'OPEN'::"FlagStatus"`, 'user_privacy_settings.hide_route': 'true',
     'user_privacy_settings.hide_radius_m': '200', 'user_stats.total_runs': '0', 'user_stats.total_dist_m': '0',
     'user_stats.streak_days': '0', 'user_stats.best_streak': '0', 'runs.route_polyline': `''::text`,
+    'follows.status': `'ACCEPTED'::"FollowStatus"`, 'runs.hidden_from_feed': 'false', 'content_reports.status': `'OPEN'::"ReportStatus"`,
     'runs.run_signals': "'{}'::jsonb", 'run_points.provider': "'unknown'::character varying",
     'runs.h3_resolution': '11', 'runs.mock_gps': 'false', 'restricted_zones.active': 'true',
+    'gear.kind': `'SHOES'::"GearKind"`, 'gear.start_distance_m': '0',
+    ...Object.fromEntries(['push_enabled', 'hex_lost', 'kudos', 'comment', 'follower', 'team', 'challenge', 'goal', 'season'].map(c => [`notification_preferences.${c}`, 'true'])),
+    'notification_preferences.utc_offset_min': '330',
     'devices.platform': `'ANDROID'::character varying`, 'app_releases.is_active': 'true',
   });
   for (const row of rows) {
@@ -194,7 +205,7 @@ test('UUID defaults, timestamp defaults, identity columns and all explicit defau
   }
 });
 
-test('all primary/unique keys, ordinary indexes and four partial unique indexes match the spec', async () => {
+test('all primary/unique keys, ordinary indexes and partial indexes match the spec', async () => {
   const { rows } = await pool.query(`
     SELECT c.relname AS table, i.indisprimary AS primary, i.indisunique AS unique,
            pg_get_expr(i.indpred, i.indrelid) AS predicate,
@@ -213,8 +224,10 @@ test('all primary/unique keys, ordinary indexes and four partial unique indexes 
   assert.deepEqual(rows.filter((row) => !row.unique).map((row) => `${row.table}:${row.columns.join(',')}`).sort(), [...contract.indexes].sort());
   assert.deepEqual(rows.filter((row) => row.predicate).map((row) => ({
     table: row.table, unique: row.unique, columns: row.columns, predicate: row.predicate,
-  })).sort((a, b) => a.table.localeCompare(b.table)), [
+  })).sort((a, b) => `${a.table}:${a.columns}`.localeCompare(`${b.table}:${b.columns}`)), [
     { table: 'data_exports', unique: true, columns: ['user_id'], predicate: `(status = ANY (ARRAY['PENDING'::"ExportStatus", 'READY'::"ExportStatus"]))` },
+    { table: 'goals', unique: true, columns: ['user_id', 'metric', 'period'], predicate: `(archived_at IS NULL)` },
+    { table: 'runs', unique: false, columns: ['started_at'], predicate: `((status = 'VALID'::"RunStatus") AND (deleted_at IS NULL))` },
     { table: 'runs', unique: true, columns: ['user_id'], predicate: `((status = 'ACTIVE'::"RunStatus") AND (deleted_at IS NULL))` },
     { table: 'seasons', unique: true, columns: ['status'], predicate: `(status = 'ACTIVE'::"SeasonStatus")` },
     { table: 'team_members', unique: true, columns: ['team_id'], predicate: `(role = 'CAPTAIN'::"TeamRole")` },
@@ -227,12 +240,14 @@ test('all primary/unique keys, ordinary indexes and four partial unique indexes 
     'users_avatar_color_check','users_preferred_units_check','display_name_history_name_check',
     'display_name_history_reservation_check','user_consents_version_check',
     'data_exports_key_check','data_exports_expiry_check','data_exports_completion_check',
-    'users_email_lowercase_check', 'follows_no_self_follow_check', 'badges_threshold_positive_check',
+    'users_email_lowercase_check', 'follows_no_self_follow_check', 'goals_target_value_check', 'gear_start_distance_m_check', 'gear_retire_at_m_check', 'challenges_title_check', 'challenges_description_check', 'challenges_target_value_check', 'challenges_window_check', 'notification_preferences_quiet_range_check', 'notification_preferences_utc_offset_check', 'badges_threshold_positive_check',
     'seasons_time_order_check', 'runs_time_order_check', 'runs_distance_nonnegative_check',
     'runs_duration_positive_check', 'run_flags_reporter_reason_check',
     'runs_recording_state_check', 'runs_max_length_check', 'runs_signals_object_check',
     'run_points_provider_check', 'run_points_seq_nonnegative_check', 'run_points_coordinates_check',
     'run_points_accuracy_check', 'run_points_speed_check',
+    'runs_perceived_effort_check', 'runs_title_length_check', 'runs_description_length_check',
+    'run_comments_body_length_check', 'user_blocks_no_self_block_check',
     'auth_tokens_refresh_family_check', 'auth_tokens_rotation_state_check', 'auth_tokens_grace_state_check',
   ].sort());
   assert.ok(checks.every((row) => row.convalidated));
@@ -253,7 +268,7 @@ test('all foreign keys and delete actions match, with no foreign keys on deliber
 
 test('populated test database guard refuses reuse without changing any data', async () => {
   await assert.rejects(() => verifyEmptyDatabase(pool, config.database), /test database must be empty/);
-  assert.equal((await pool.query('SELECT migration_name FROM _prisma_migrations')).rowCount, 5);
+  assert.equal((await pool.query('SELECT migration_name FROM _prisma_migrations')).rowCount, 17);
 });
 
 test('duplicate run upload and duplicate point chunk are rejected; other users may reuse a client ID', async () => {
@@ -547,5 +562,6 @@ test('seed runs twice idempotently: scrypt admin/identity, correct defaults/badg
 });
 
 require('./profile-privacy-cases')({ pool });
+require('./social-cases')({ pool, legacy: () => ({ follow: legacyFollow, run: legacyRun }) });
 
 require('./run-recording-cases')({pool});

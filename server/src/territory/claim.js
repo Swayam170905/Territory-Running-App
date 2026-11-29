@@ -3,7 +3,10 @@ const {routeCells,toIndex,toCell}=require('./cells');
 // Tunables are documented in server/README.md. Cooldown, speed and accuracy come
 // from game_settings; the minimum claimable distance and jump count are constants.
 const MIN_CLAIM_DISTANCE_M=100,JUMP_FLAG_COUNT=3,CHUNK=2000;
-const DEFAULTS={claim_cooldown_minutes:30,max_speed_mps:8.5,min_gps_accuracy_m:30};
+// max_speed_mps is the hard cap (average speed). sustained_speed_mps is the highest
+// speed allowed over any sustained_window_s window (7.0 m/s = 2:23/km, above elite
+// sustained running). Any of these can be overridden with a game_settings row.
+const DEFAULTS={claim_cooldown_minutes:30,max_speed_mps:8.5,min_gps_accuracy_m:30,sustained_speed_mps:7,sustained_window_s:60};
 async function loadSettings(tx){
   const rows=await tx.gameSetting.findMany({where:{key:{in:Object.keys(DEFAULTS)}}}),out={...DEFAULTS};
   for(const row of rows){const n=Number(row.value);if(Number.isFinite(n)&&n>=0)out[row.key]=n;}
@@ -14,6 +17,9 @@ function evaluateRun({run,points,summary},settings){
   if(run.mockGps||points.some(p=>p.isMock===true))reasons.push({reason:'MOCK_LOCATION',details:'The device reported mock location data.'});
   const speed=summary.durationS>0?summary.distanceM/summary.durationS:0;
   if(speed>settings.max_speed_mps)reasons.push({reason:'SPEED_LIMIT',details:`Average speed ${speed.toFixed(1)} m/s exceeds ${settings.max_speed_mps} m/s.`});
+  const peak=Number(summary.peakWindowMps)||0;
+  if(peak>settings.max_speed_mps&&!reasons.some(r=>r.reason==='SPEED_LIMIT'))reasons.push({reason:'SPEED_LIMIT',details:`Speed ${peak.toFixed(1)} m/s sustained for ${settings.sustained_window_s} s exceeds ${settings.max_speed_mps} m/s.`});
+  else if(peak>settings.sustained_speed_mps&&peak<=settings.max_speed_mps)reasons.push({reason:'VEHICLE_PATTERN',details:`Speed ${peak.toFixed(1)} m/s sustained for ${settings.sustained_window_s} s exceeds ${settings.sustained_speed_mps} m/s.`});
   if(summary.outlierSeqs.length>=JUMP_FLAG_COUNT)reasons.push({reason:'GPS_JUMP',details:`${summary.outlierSeqs.length} impossible position jumps.`});
   return reasons;
 }

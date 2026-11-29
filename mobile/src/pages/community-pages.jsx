@@ -1,10 +1,17 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '../auth/context.jsx';
-import { Avatar, Button, Card, Chip, Dialog, Segmented, EmptyState, ErrorState, Icon, Section, Skeleton, TextField, useToast } from '../ui/index.jsx';
+import { Avatar, Button, Card, Chip, Dialog, Segmented, EmptyState, ErrorState, Icon, Section, Skeleton, StatGrid, StatTile, TextField, useToast } from '../ui/index.jsx';
 import { distanceLabel } from '../runs/format.js';
 import { useResource } from './use-resource.js';
+import { ActivityCard } from './feed-pages.jsx';
+import { RequestsRow } from '../social/requests.jsx';
+import { ChallengesList } from '../challenges/pages.jsx';
 
-const SECTIONS = ['Leaderboard', 'Teams', 'Runners'];
+const SECTIONS = ['Leaderboard', 'Teams', 'Runners', 'Challenges'];
+// Coming back from a challenge should land on the Challenges tab again (only that tab is remembered).
+const REMEMBER = 'community.section';
+const remembered = () => { try { return sessionStorage.getItem(REMEMBER) === 'Challenges' ? 'Challenges' : 'Leaderboard'; } catch { return 'Leaderboard'; } };
+const remember = value => { try { if (value === 'Challenges') sessionStorage.setItem(REMEMBER, value); else sessionStorage.removeItem(REMEMBER); } catch { /* storage unavailable */ } };
 const METRICS = [
   { key: 'hexes', label: 'Hexes held' }, { key: 'distance', label: 'Distance' }, { key: 'runs', label: 'Runs' },
 ];
@@ -24,17 +31,22 @@ export function Person({ person, children, sub, mine = false }) {
 }
 
 export function FollowButton({ person, onChange }) {
-  const { auth } = useAuth(), show = useToast(), [busy, setBusy] = useState(false), [following, setFollowing] = useState(!!person.following);
+  const { auth } = useAuth(), show = useToast(), [busy, setBusy] = useState(false);
+  const [state, setState] = useState(person.following ? 'following' : person.requested ? 'requested' : 'none');
   if (!person.id) return null;
   const toggle = async () => {
     setBusy(true);
     try {
-      await auth.api.request(`/api/users/${person.id}/follow`, { method: following ? 'DELETE' : 'PUT' });
-      setFollowing(!following); onChange?.(!following);
+      const r = await auth.api.request(`/api/users/${person.id}/follow`, { method: state === 'none' ? 'PUT' : 'DELETE' });
+      const next = state !== 'none' ? 'none' : r?.requested ? 'requested' : 'following';
+      setState(next); onChange?.(next === 'following');
+      if (next === 'requested') show?.('Request sent. They will see it in their follow requests.');
     } catch (error) { show?.(errText(error)); } finally { setBusy(false); }
   };
-  return <Button variant={following ? 'ghost' : 'secondary'} size="sm" loading={busy} onClick={toggle} aria-pressed={following}
-    aria-label={`${following ? 'Unfollow' : 'Follow'} ${person.displayName}`} className="follow-btn">{following ? 'Following' : 'Follow'}</Button>;
+  const label = state === 'following' ? 'Following' : state === 'requested' ? 'Requested' : 'Follow';
+  const aria = state === 'following' ? `Unfollow ${person.displayName}` : state === 'requested' ? `Cancel follow request to ${person.displayName}` : `Follow ${person.displayName}`;
+  return <Button variant={state === 'none' ? 'secondary' : 'ghost'} size="sm" loading={busy} onClick={toggle} aria-pressed={state !== 'none'}
+    aria-label={aria} className="follow-btn">{label}</Button>;
 }
 
 function Leaderboard() {
@@ -81,6 +93,35 @@ function TeamCreate({ onDone }) {
   </div>;
 }
 
+function TeamActivity() {
+  const { auth } = useAuth(), [extra, setExtra] = useState({ runs: [], cursor: undefined, busy: false, error: '' });
+  const load = useCallback(() => auth.api.request('/api/teams/me/activity?limit=10'), [auth]);
+  const data = useResource(load);
+  if (data.phase === 'loading' && !data.value) return <Section title="This week"><Skeleton label="Loading team activity…"/></Section>;
+  if (data.phase === 'error' && !data.value) return <Section title="This week"><ErrorState onRetry={data.reload}>{data.error}</ErrorState></Section>;
+  const { totals } = data.value, runs = [...(data.value.runs || []), ...extra.runs], cursor = extra.cursor === undefined ? data.value.nextCursor : extra.cursor;
+  const more = async () => {
+    setExtra(e => ({ ...e, busy: true, error: '' }));
+    try { const r = await auth.api.request(`/api/teams/me/activity?limit=10&cursor=${encodeURIComponent(cursor)}`); setExtra(e => ({ runs: [...e.runs, ...r.runs], cursor: r.nextCursor, busy: false, error: '' })); }
+    catch (error) { setExtra(e => ({ ...e, busy: false, error: errText(error) })); }
+  };
+  return <>
+    <Section title="This week">
+      <StatGrid className="team-totals" aria-label="Team totals this week">
+        <StatTile label="Distance" value={distanceLabel(totals.distanceM)}/>
+        <StatTile label="Hexes" value={totals.hexes}/>
+        <StatTile label="Active" value={`${totals.activeMembers}/${totals.memberCount}`}/>
+      </StatGrid>
+    </Section>
+    <Section title="Team activity">
+      {runs.length === 0 ? <p className="small">No team runs yet. Valid runs from your teammates show up here. Runners with private profiles appear as “A runner”.</p>
+        : <>{runs.map(r => <ActivityCard key={r.id} run={r}/>)}
+          {extra.error && <p role="alert" className="form-error">{extra.error}</p>}
+          {cursor && <Button variant="secondary" block loading={extra.busy} onClick={more}>Load more</Button>}</>}
+    </Section>
+  </>;
+}
+
 function TeamView({ team, onChange }) {
   const { auth } = useAuth(), show = useToast(), [busy, setBusy] = useState(''), [confirmLeave, setConfirmLeave] = useState(false);
   const load = useCallback(() => auth.api.request('/api/teams/me/members'), [auth]);
@@ -103,6 +144,7 @@ function TeamView({ team, onChange }) {
         {team.role === 'CAPTAIN' && !m.isMe && m.id && <Button variant="secondary" size="sm" loading={busy === m.id} aria-label={`Remove ${m.displayName}`}
           onClick={() => act(m.id, `/api/teams/me/members/${m.id}`, { method: 'DELETE' })}>Remove</Button>}</Person>)}</ul>}
     </Section>
+    <TeamActivity/>
     <Button variant="destructive" block loading={busy === 'leave'} onClick={() => setConfirmLeave(true)}>Leave team</Button>
     {confirmLeave && <Dialog title="Leave this team?" onClose={() => setConfirmLeave(false)}>
       <p>{team.memberCount > 1
@@ -136,15 +178,21 @@ function Teams() {
 }
 
 function Runners() {
-  const { auth } = useAuth(), [which, setWhich] = useState('following'), [q, setQ] = useState(''), [results, setResults] = useState(null), [searchError, setSearchError] = useState('');
+  const { auth } = useAuth(), [which, setWhich] = useState('following'), [q, setQ] = useState(''), [results, setResults] = useState(null), [searchError, setSearchError] = useState(''), [searching, setSearching] = useState(false), seq = useRef(0);
+  useEffect(() => () => { seq.current++; }, []);
   const load = useCallback(() => auth.api.request(`/api/me/${which}?limit=50`), [auth, which]), data = useResource(load);
   const search = async event => {
-    event.preventDefault(); setSearchError('');
-    try { setResults((await auth.api.request(`/api/community/search?q=${encodeURIComponent(q.trim())}`)).users); } catch (e) { setSearchError(errText(e)); }
+    event.preventDefault();
+    if (searching || q.trim().length < 2) return;
+    const id = ++seq.current; setSearchError(''); setSearching(true);
+    try { const found = (await auth.api.request(`/api/community/search?q=${encodeURIComponent(q.trim())}`)).users; if (id === seq.current) setResults(found); }
+    catch (e) { if (id === seq.current) setSearchError(errText(e)); }
+    finally { if (id === seq.current) setSearching(false); }
   };
   return <div className="community-section">
+    <RequestsRow/>
     <form onSubmit={search} role="search"><TextField label="Find runners by name" value={q} onChange={e => setQ(e.target.value)} maxLength={30}/>
-      <Button type="submit" block disabled={q.trim().length < 2} reason={q.trim().length < 2 ? 'Type at least 2 letters.' : undefined}>Search</Button></form>
+      <Button type="submit" block loading={searching} disabled={q.trim().length < 2} reason={q.trim().length < 2 ? 'Type at least 2 letters.' : undefined}>Search</Button></form>
     {searchError && <p role="alert" className="form-error">{searchError}</p>}
     {results && (results.length === 0 ? <p className="small">No runners match that name. Private profiles are not listed.</p>
       : <Section title="Results"><ul className="person-list" aria-label="Search results">{results.map(p => <Person key={p.id} person={p}><FollowButton person={p} onChange={data.reload}/></Person>)}</ul></Section>)}
@@ -157,12 +205,13 @@ function Runners() {
 }
 
 export function CommunityPage() {
-  const [section, setSection] = useState('Leaderboard');
+  const [section, setSection] = useState(remembered);
   return <section className="community-page">
     <h1>Community</h1>
-    <Segmented label="Community sections" options={SECTIONS} value={section} onChange={setSection}/>
+    <Segmented label="Community sections" options={SECTIONS} value={section} onChange={value => { remember(value); setSection(value); }}/>
     {section === 'Leaderboard' && <Leaderboard/>}
     {section === 'Teams' && <Teams/>}
     {section === 'Runners' && <Runners/>}
+    {section === 'Challenges' && <ChallengesList/>}
   </section>;
 }

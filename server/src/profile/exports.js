@@ -8,7 +8,8 @@ const {recordDto}=require('./consents');
 const {privacyDto}=require('./privacy');
 
 const dto=row=>({id:row.id,status:row.status,createdAt:row.createdAt,expiresAt:row.expiresAt});
-const notificationTitles={HEX_LOST:'Territory changed',RUN_VALIDATED:'Run validated',RUN_FLAGGED:'Run flagged',BADGE_EARNED:'Badge earned',SEASON_ENDED:'Season ended',SYSTEM:'System notification'};
+const {mileageOf}=require('../gear/service');
+const notificationTitles={HEX_LOST:'Territory changed',RUN_VALIDATED:'Run validated',RUN_FLAGGED:'Run flagged',BADGE_EARNED:'Badge earned',SEASON_ENDED:'Season ended',SYSTEM:'System notification',KUDOS:'Kudos',COMMENT:'Comment',FOLLOWER:'Follower',FOLLOW_REQUEST:'Follow request',TEAM:'Team',CHALLENGE:'Challenge',GOAL:'Goal'};
 const stringify=value=>JSON.stringify(value,(_key,item)=>typeof item==='bigint'?String(item):item,2);
 function encrypt(value,key) {
   const iv=randomBytes(12),cipher=createCipheriv('aes-256-gcm',Buffer.from(key),iv);
@@ -29,21 +30,45 @@ async function ownData(tx,userId) {
   const privacy=await tx.userPrivacySetting.findUnique({where:{userId}});
   const consents=await tx.userConsent.findMany({where:{userId},orderBy:{id:'asc'},select:{id:true,type:true,version:true,accepted:true,createdAt:true}});
   const runs=await tx.run.findMany({where:{userId},orderBy:{startedAt:'asc'},select:{id:true,clientRunId:true,startedAt:true,endedAt:true,
-    distanceM:true,durationS:true,routePolyline:true,h3Resolution:true,status:true,mockGps:true,appVersion:true,createdAt:true,runSignals:true,deletedAt:true,
+    distanceM:true,durationS:true,routePolyline:true,h3Resolution:true,status:true,mockGps:true,appVersion:true,createdAt:true,runSignals:true,deletedAt:true,title:true,description:true,perceivedEffort:true,hiddenFromFeed:true,
+    _count:{select:{kudos:true}},
     points:{orderBy:{seq:'asc'},select:{seq:true,lat:true,lng:true,recordedAt:true,accuracyM:true,speedMps:true,provider:true,isMock:true}},
     hexes:{select:{h3Index:true,outcome:true,prevOwnerId:true,createdAt:true}}}});
-  runs.forEach(run=>{run.hexes=run.hexes.map(({prevOwnerId,...hex})=>({...hex,previousOwner:prevOwnerId===null?null:prevOwnerId===userId?'You':'Runner'}));});
+  runs.forEach(run=>{run.kudosReceived=run._count.kudos;delete run._count;run.hexes=run.hexes.map(({prevOwnerId,...hex})=>({...hex,previousOwner:prevOwnerId===null?null:prevOwnerId===userId?'You':'Runner'}));});
   const flags=await tx.runFlag.findMany({where:{OR:[{run:{userId}},{reporterId:userId},{resolverId:userId}]},
     select:{id:true,runId:true,run:{select:{userId:true}},reason:true,status:true,createdAt:true,resolvedAt:true,reporterId:true,resolverId:true}});
   const membership=await tx.teamMember.findUnique({where:{userId},select:{role:true,joinedAt:true,team:{select:{id:true,name:true,colorHex:true,createdAt:true}}}});
+  // Own social data. Other runners are never named and their free text (comments on my runs) is omitted; only counts remain.
+  const kudosGiven=await tx.runKudos.findMany({where:{userId},orderBy:[{createdAt:'asc'},{runId:'asc'}],select:{runId:true,createdAt:true}});
+  const commentsWritten=await tx.runComment.findMany({where:{userId},orderBy:[{createdAt:'asc'},{id:'asc'}],select:{id:true,runId:true,body:true,createdAt:true,deletedAt:true}});
+  const commentsOnMyRuns=await tx.runComment.count({where:{run:{userId},userId:{not:userId},deletedAt:null}});
+  const blocks=await tx.userBlock.findMany({where:{blockerId:userId},orderBy:[{createdAt:'asc'},{blockedId:'asc'}],select:{blockedId:true,createdAt:true}});
+  const following=await tx.follow.findMany({where:{followerId:userId},orderBy:[{createdAt:'asc'},{followeeId:'asc'}],select:{followeeId:true,status:true,createdAt:true}});
+  const followerCounts=await tx.follow.groupBy({by:['status'],where:{followeeId:userId},_count:{_all:true}});
+  const reports=await tx.contentReport.findMany({where:{reporterId:userId},orderBy:[{createdAt:'asc'},{id:'asc'}],select:{id:true,targetType:true,targetId:true,reason:true,note:true,status:true,createdAt:true}});
   const notifications=await tx.notification.findMany({where:{userId},orderBy:{createdAt:'asc'},select:{id:true,type:true,title:true,body:true,createdAt:true,readAt:true}});
+  const notificationSettings=await tx.notificationPreference.findUnique({where:{userId},select:{pushEnabled:true,hexLost:true,kudos:true,comment:true,follower:true,team:true,challenge:true,goal:true,season:true,quietStartMin:true,quietEndMin:true,utcOffsetMin:true}});
+  const devices=await tx.device.findMany({where:{userId},orderBy:{createdAt:'asc'},select:{platform:true,appVersion:true,lastSeenAt:true,createdAt:true}});
+  const goalRows=await tx.goal.findMany({where:{userId},orderBy:[{createdAt:'asc'},{id:'asc'}],select:{metric:true,period:true,targetValue:true,archivedAt:true,createdAt:true}});
+  const gearRows=await tx.gear.findMany({where:{userId},orderBy:[{createdAt:'asc'},{id:'asc'}],select:{id:true,name:true,brand:true,kind:true,startDistanceM:true,retireAtM:true,retiredAt:true,createdAt:true}});
+  const gearStats=await mileageOf(tx,userId,gearRows.map(g=>g.id));
+  const challengeRows=await tx.challengeParticipant.findMany({where:{userId},orderBy:[{joinedAt:'asc'},{challengeId:'asc'}],select:{joinedAt:true,completedAt:true,challenge:{select:{title:true,metric:true,targetValue:true,startsAt:true,endsAt:true,teamId:true}}}});
   return {formatVersion:1,profile,privacy:privacy?{...privacyDto(privacy),homeHex:privacy.homeHex,hideRadiusM:privacy.hideRadiusM}:{profileVisibility:'PRIVATE',appearOnLeaderboards:false,shareRouteShapes:false},
     consents:consents.map(recordDto),runs,
     flags:flags.map(({run,runId,reporterId,resolverId,...flag})=>({...flag,runId:run.userId===userId?runId:null,
       runner:run.userId===userId?'You':'Runner',reporter:reporterId===null?null:reporterId===userId?'You':'Runner',
       resolver:resolverId===null?null:resolverId===userId?'You':'Runner'})),
+    social:{kudosGiven,commentsWritten:commentsWritten.map(({deletedAt,...c})=>({...c,removed:deletedAt!==null,removedAt:deletedAt})),commentsOnMyRuns,
+      blockedRunners:blocks.map(b=>({userId:b.blockedId,createdAt:b.createdAt})),
+      following:following.map(f=>({userId:f.followeeId,status:f.status,createdAt:f.createdAt})),
+      followers:{accepted:followerCounts.find(r=>r.status==='ACCEPTED')?._count._all||0,pendingRequests:followerCounts.find(r=>r.status==='PENDING')?._count._all||0},
+      reportsFiled:reports},
+    goals:goalRows,
+    gear:gearRows.map(({id,...g})=>({...g,distanceM:g.startDistanceM+(gearStats.get(id)?.m??0),runCount:gearStats.get(id)?.n??0})),
+    challenges:challengeRows.map(({challenge:{teamId,...c},...p})=>({...c,teamOnly:teamId!==null,...p})),
+    notificationSettings:notificationSettings||null,pushDevices:devices,
     teams:membership?[membership]:[],notifications:notifications.map(row=>({...row,title:notificationTitles[row.type],body:row.type==='HEX_LOST'?'Runner captured territory you held.':null})),
-    redactions:'Other runners are labelled Runner. Flag and notification free text is omitted because it can identify other people. Team member lists, invite codes and authentication secrets are excluded.'};
+    redactions:'Other runners are labelled Runner. Flag and notification free text is omitted because it can identify other people. Comments written by other runners are counted, not quoted. Team member lists, invite codes and authentication secrets are excluded.'};
 }
 
 function createExportService({prisma,jobs,directory=path.resolve(__dirname,'../../storage/exports'),clock=()=>new Date(),cleanupAdditional=async()=>{}}) {

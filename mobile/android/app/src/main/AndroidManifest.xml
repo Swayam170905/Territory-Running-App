@@ -61,6 +61,8 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Android 13+: asked only after the in-app explainer, and only when push is available (Firebase file present at build time). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Credential Manager includes AndroidX biometric transitively. This app
          uses Google account credentials, not biometric/passkey authentication. -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" tools:node="remove" />

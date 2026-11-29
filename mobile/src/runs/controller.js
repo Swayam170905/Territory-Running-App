@@ -1,11 +1,14 @@
 import { ApiError } from '../auth/errors.js';
 import { recordingDecision } from '../profile/consent-controls.js';
+import { readRunPrefs } from './prefs.js';
+import { isGoneStatus, runErrorText } from './format.js';
+import { maybeShowPermissionExplainer } from '../notifications/service.js';
 
-export function createRecordingController({api,native,getAuth,now=()=>Date.now(),random=Math.random}) {
+export function createRecordingController({api,native,getAuth,now=()=>Date.now(),random=Math.random,getPrefs=readRunPrefs,keepCopy=null}) {
   const debugBuild=typeof __RUN_DEBUG__!=='undefined'&&__RUN_DEBUG__;
-  const clearRun={runId:null,distanceM:0,elapsedMs:0,pendingPoints:0,pointCount:0,pendingActions:0,recovery:false,reboot:false,simulated:false,foregroundOnly:false,storageFailed:false,rescueCount:0,weakGps:false,gettingGps:false,pauseReason:'',startPending:false,units:null,message:''};
+  const clearRun={runId:null,distanceM:0,elapsedMs:0,pendingPoints:0,pointCount:0,pendingActions:0,recovery:false,reboot:false,simulated:false,foregroundOnly:false,storageFailed:false,rescueCount:0,weakGps:false,gettingGps:false,pauseReason:'',autoPause:false,startPending:false,units:null,message:''};
   let state={...clearRun,state:'IDLE',available:false,ownerId:null,distanceM:0,elapsedMs:0,pendingPoints:0,busy:false,error:'',sync:'saved',flow:null};
-  let owner=null,scope=null,generation=0,flushing=null,listening=null,allowedUpload=false,attempts=0,nextAttempt=0,rateLimited=false;
+  let owner=null,scope=null,generation=0,flushing=null,listening=null,allowedUpload=false,attempts=0,nextAttempt=0,rateLimited=false,deadRun=null;
   const listeners=new Set();
   const set=patch=>{state={...state,...patch};for(const listener of listeners)listener();};
   const update=data=>{if(data&&owner&&(!scope||data.ownerScope===scope))set({...(data.state==='IDLE'?clearRun:{}),...data,ownerId:owner});};
@@ -33,7 +36,7 @@ export function createRecordingController({api,native,getAuth,now=()=>Date.now()
   }
   async function flush({force=false}={}) {
     if(flushing)return flushing;
-    if(!owner||!allowedUpload||(!force&&now()<nextAttempt)||(rateLimited&&now()<nextAttempt))return;
+    if(!owner||!allowedUpload||deadRun||(!force&&now()<nextAttempt)||(rateLimited&&now()<nextAttempt))return;
     const expectedOwner=owner,gen=generation;
     flushing=(async()=>{
       try{
@@ -43,7 +46,15 @@ export function createRecordingController({api,native,getAuth,now=()=>Date.now()
           if(!job.action){set({sync:'saved',error:state.error==='Waiting for signal.'?'':state.error});return;}
           set({sync:'uploading'});
           const path=`/api/runs/${job.runId}${job.action==='delete'?'':`/${job.action}`}`;
-          const response=await api.request(path,{method:job.action==='delete'?'DELETE':'POST',body:job.body});
+          let response;
+          try{response=await api.request(path,{method:job.action==='delete'?'DELETE':'POST',body:job.body});}
+          catch(failure){
+            // The server no longer has this run. A delete that finds nothing is done; any other
+            // upload can never succeed, so stop retrying and let the runner decide. Points are never dropped here.
+            if(!isGoneStatus(failure.status))throw failure;
+            if(job.action!=='delete'){deadRun={runId:job.runId};set({sync:'blocked',deadRun:{runId:job.runId},error:''});return;}
+            response={};
+          }
           if(expectedOwner!==owner||gen!==generation)return;
           const data=await native.acknowledge({id:job.id,response:response||{}});update(data);attempts=0;nextAttempt=0;rateLimited=false;set({error:''});
           if(data.completedRunId)set({...clearRun,state:data.discarded?'IDLE':'DONE',sync:'saved',lastFinished:{id:data.completedRunId,discarded:data.discarded,run:response?.run||null},error:''});
@@ -53,8 +64,9 @@ export function createRecordingController({api,native,getAuth,now=()=>Date.now()
         if(gen!==generation||expectedOwner!==owner)return;
         rateLimited=error.status===429;
         nextAttempt=now()+Math.max((error.retryAfter||0)*1000,Math.min(60000,1000*2**Math.min(attempts++,6))*(.8+random()*.4));
+        if(deadRun)return;
         if(error.code==='CONSENT_REQUIRED'){allowedUpload=false;await native.suspend({reason:'consent-withdrawn'}).catch(()=>{});set({consentBlocked:true});}
-        set({sync:'waiting',error:['NETWORK_UNAVAILABLE','REQUEST_TIMEOUT'].includes(error.code)?'Waiting for signal.':`${error.message} Saved data stays encrypted on this phone.`});
+        set({sync:'waiting',error:['NETWORK_UNAVAILABLE','REQUEST_TIMEOUT'].includes(error.code)?'Waiting for signal.':runErrorText(error)?`${runErrorText(error)} Your run is saved and will retry.`:`${error.message} Saved data stays encrypted on this phone.`});
         throw error;
       }finally{flushing=null;}
     })();return flushing;
@@ -96,7 +108,7 @@ export function createRecordingController({api,native,getAuth,now=()=>Date.now()
       const existing=await native.intent();
       const body=existing.clientRunId?existing:await native.prepareIntent({body:{clientRunId:crypto.randomUUID(),startedAt:new Date(+api.serverNow()-1000).toISOString(),device}});
       const created=await api.request('/api/runs',{method:'POST',body});reserved=created.run;
-      update(await native.start({run:created.run,serverTime:created.serverTime||api.serverNow().toISOString(),miles:profile.profile.preferredUnits==='mi',simulated}));
+      update(await native.start({run:created.run,serverTime:created.serverTime||api.serverNow().toISOString(),miles:profile.profile.preferredUnits==='mi',autoPause:getPrefs().autoPause===true,simulated}));
       if(debugBuild&&simulated)await native.debugFeed({mode:'walk'});
       set({flow:null,remoteRun:null,consentBlocked:false,lastFinished:null});
     }catch(error){
@@ -109,10 +121,10 @@ export function createRecordingController({api,native,getAuth,now=()=>Date.now()
         if(saved?.runId===reserved.id)update(saved);
         else try{await api.request(`/api/runs/${reserved.id}`,{method:'DELETE',body:{}});await native.clearIntent();}catch{/* Preserve the start intent until the reservation can be recovered. */}
       }
-      set({error:error.message});throw error;
+      set({error:runErrorText(error)||error.message});throw error;
     }finally{set({busy:false});}
   }
-  async function finish(){const result=await perform('finish');flush({force:true}).catch(()=>{});return result;}
+  async function finish(){const result=await perform('finish');flush({force:true}).catch(()=>{});maybeShowPermissionExplainer().catch(()=>{});return result;}
   async function discard(){const result=await perform('discard');flush({force:true}).catch(()=>{});return result;}
   const source={
     resume(id){if(owner!==id){readyOwner(id).catch(()=>{});return;}allowedUpload=true;flush().catch(()=>{});},
@@ -124,6 +136,17 @@ export function createRecordingController({api,native,getAuth,now=()=>Date.now()
     async discard(id,_confirmation,{eraseAccount=false}={}){if(eraseAccount){await native.erase({ownerId:id});if(owner===id)set({...clearRun,state:'IDLE'});return;}if(owner!==id)throw new ApiError('UNAUTHORIZED','Sign in to discard this account’s saved run.');await discard();},
   };
   return {getSnapshot:()=>state,subscribe(listener){listeners.add(listener);return()=>listeners.delete(listener);},source,prepare,permission,nextPermission,start,
+    async keepCopy(){
+      if(!deadRun||!keepCopy)throw new ApiError('COPY_UNAVAILABLE','Saving a copy is not available right now.');
+      const job=await native.nextUpload();
+      await keepCopy({kind:'territory-run-copy',runId:deadRun.runId,savedAt:new Date(now()).toISOString(),action:job?.action||null,upload:job?.body||null});
+    },
+    async discardUnsent(){
+      if(!deadRun||!owner)return;
+      await native.erase({ownerId:owner});
+      deadRun=null;attempts=0;nextAttempt=0;
+      set({...clearRun,state:'IDLE',sync:'saved',deadRun:null,error:'',lastFinished:null});
+    },
     pause:()=>perform('pause'),resume:()=>{if(state.consentBlocked||state.pauseReason==='CONSENT_WITHDRAWN')return Promise.reject(new ApiError('CONSENT_REQUIRED','Finish or discard this run before starting another under accepted notices.'));return perform('resume').then(async result=>{if(debugBuild&&state.simulated)await native.debugFeed({mode:'walk'});return result;});},finish,discard,retry:()=>flush({force:true}),retryStorage:()=>perform('retryStorage'),
     openSettings:()=>permission('openSettings'),batterySettings:()=>native.batterySettings(),
     async debug(action){if(!debugBuild)throw new ApiError('SIMULATOR_DEBUG_ONLY','Desk tools are not available in this build.');return action==='storage-failure'?perform('debugStorageFault'):perform('debugFeed',{mode:action});},

@@ -3,10 +3,12 @@
 import { readFileSync } from 'node:fs';
 
 const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
-const rootBlock = css.match(/:root\s*\{([\s\S]*?)\n\}/)[1];
+const rootBlock = css.match(/^:root,[^{]*\{([\s\S]*?)\n\}/m)?.[1];
 const lightBlock = css.match(/:root\[data-theme="light"\]\s*\{([\s\S]*?)\n\s*\}/)[1];
+if (!rootBlock || !lightBlock) { console.error('Could not find the dark (:root) or light theme token blocks in styles.css'); process.exit(1); }
 const parse = block => Object.fromEntries([...block.matchAll(/(--[\w-]+):\s*(#[0-9a-fA-F]{6})\s*;/g)].map(m => [m[1], m[2]]));
 const dark = parse(rootBlock);
+if (Object.keys(dark).length < 20) { console.error('Dark token block parsed too few tokens; check the selector'); process.exit(1); }
 const themes = { dark, light: { ...dark, ...parse(lightBlock) } };
 
 const lum = hex => {
@@ -33,7 +35,7 @@ for (const [name, t] of Object.entries(themes)) {
   for (const [fg, bg, min] of checks) {
     const resolve = k => t[k] ?? t[css.match(new RegExp(`${k}:\\s*var\\((--[\\w-]+)\\)`))?.[1]];
     const [f, b] = [resolve(fg), resolve(bg)];
-    if (!f || !b) { console.log(`SKIP ${name} ${fg} on ${bg}`); continue; }
+    if (!f || !b) { failed++; console.log(`UNRESOLVED ${name}: ${fg} on ${bg}`); continue; }
     const r = ratio(f, b);
     if (r < min) { failed++; console.log(`FAIL ${name}: ${fg} ${f} on ${bg} ${b} = ${r.toFixed(2)} (< ${min})`); }
   }

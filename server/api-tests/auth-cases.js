@@ -139,6 +139,15 @@ module.exports = function authCases({ prisma, pool, config, isolated }) {
     error(await request(ipLimited).post('/api/auth/login').send({ email, password: 'Unknown!Password1' }), 429, 'RATE_LIMITED');
   });
 
+  test('refresh limits are per token, so one device cannot exhaust the limit for others behind the same IP', async () => {
+    const app = makeApp({ authRateLimitMax: 2, authIpRateLimitMax: 100 });
+    const unknown = () => randomBytes(32).toString('base64url');
+    for (let i = 0; i < 4; i++) error(await refresh(app, unknown()), 401, 'INVALID_REFRESH_TOKEN');
+    const repeated = unknown();
+    for (let i = 0; i < 2; i++) error(await refresh(app, repeated), 401, 'INVALID_REFRESH_TOKEN');
+    error(await refresh(app, repeated), 429, 'RATE_LIMITED');
+  });
+
   test('/api/me rejects missing, malformed, incorrectly signed, expired and extra-claim access tokens', async () => {
     const app = makeApp();
     const account = await register(app);
