@@ -331,7 +331,7 @@ export default function App() {
               onNavigateLanding={() => handleNavigate('landing')}
               onLogout={async () => {
                 await auth.logout();
-                handleNavigate('landing');
+                handleNavigate('auth');
               }}
               user={auth.user}
               profile={auth.profile}
