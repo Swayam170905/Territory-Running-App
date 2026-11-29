@@ -11,7 +11,7 @@ anti-cheat flags, notifications, privacy controls and administration.
 - Backend: Node.js 22.12+ and Express 5 (plain JavaScript).
 - Database: PostgreSQL 16, Prisma 6 (exact version in server/package.json).
 - Mobile: Capacitor wraps the React app into an Android APK downloaded from the website.
-- Status: Phases 1-3 merged. Phase 4-6 features (auth, run recording, claiming, map, community, stats, notifications, hardening, mobile polish) are built on stacked branches awaiting owner review; see docs/FINAL_STATUS.md. 35 tables (migrations A and B added 2026-11-27).
+- Status: Phases 1-3 merged. Phase 4-6 features (auth, run recording, claiming, map, community, stats, notifications, hardening, mobile polish) are built on stacked branches awaiting owner review; see docs/FINAL_STATUS.md. 39 tables (migrations A, B and C applied 2026-11-27 to 2026-11-29).
 - Unverified by the agent: on-device GPS runs, Google OAuth production, hosting, signed release, Firebase push.
 - (Historical) Phase 2 had no login, runner features, UI redesign, hosting or deployment.
 
@@ -50,7 +50,7 @@ them. Pause only if following the text changes the table count or drops a table/
 
 ## Database conventions and invariants
 - Database tables and columns: snake_case; Prisma models: PascalCase, mapped explicitly.
-- Exactly 35 application tables after approved migrations A (social basics) and B (notification_preferences), both 2026-11-27; 30 after step 04, 27 before it. Migration C is approved in docs/SCHEMA_PROPOSAL_SOCIAL.md.
+- Exactly 39 application tables after approved migrations A (social basics), B (notification_preferences) and C (goals, challenges, gear); 30 after step 04, 27 before it. 
 - UUID id defaults: gen_random_uuid(); bigint IDs: identity.
 - All timestamps use TIMESTAMPTZ; created_at defaults to now(); Prisma maintains @updatedAt.
 - Keep SQL CHECK constraints, partial unique indexes and identity definitions in migrations.
