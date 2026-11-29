@@ -53,6 +53,17 @@ export function TextField({ id: givenId, label, error: formError, help, type = '
     </div>{(error || help || rules) && <p id={`${id}-help`} role={error ? 'alert' : undefined} className={`field-help ${error ? 'error-text' : ''}`}>{error || (rules && typed ? `${[...typed].length >= 10 && [...typed].length <= 128 ? 'Length is OK.' : 'Use 10–128 characters.'} Spaces are allowed.` : help || 'Use 10–128 characters. Spaces are allowed.')}</p>}
   </div>;
 }
+// SelectField: native select (best for one-handed use and TalkBack), 52 px, label above, optional help line.
+export function SelectField({ id: givenId, label, help, options, className = '', ...props }) {
+  const generated = useId(), id = givenId || generated;
+  return <div className={`ui-field field ${className}`}>
+    <label htmlFor={id}>{label}</label>
+    <div className="ui-input-row ui-select"><select id={id} aria-describedby={help ? `${id}-help` : undefined} {...props}>
+      {options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+    </select><Icon name="chevron"/></div>
+    {help && <p id={`${id}-help`} className="field-help">{help}</p>}
+  </div>;
+}
 export function Switch({ label, ...props }) {
   return <label className="ui-switch"><span>{label}</span><input type="checkbox" role="switch" {...props} onChange={event => { tap('light'); props.onChange?.(event); }}/><span className="ui-switch-track" aria-hidden="true"/></label>;
 }

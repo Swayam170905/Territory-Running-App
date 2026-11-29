@@ -136,3 +136,14 @@ it('RUNERR-04 a clock error shows the check-your-clock message and keeps retryin
  await f.recorder.retry().catch(()=>{});expect(f.recorder.getSnapshot().error).toMatch(/check your phone clock/i);expect(f.recorder.getSnapshot().deadRun).toBeUndefined();
  f.fail(null);f.clock(10**7);await f.recorder.retry();expect(f.native.acknowledge).toHaveBeenCalled();expect(f.recorder.getSnapshot().error).toBe('');
 });
+it('PACE-START sends the start sheet pace target in the persisted start body, and nothing when unset',async()=>{
+ const {runSetup}=await import('./setup.js');
+ localStorage.clear();runSetup.reset();
+ let f=setup();await f.ready();await f.recorder.start();
+ expect(f.requests.find(r=>r.path==='/api/runs').body.paceTarget).toBeUndefined();
+ runSetup.update({paceTarget:{minSecPerKm:300,maxSecPerKm:345}});
+ f=setup();await f.ready();await f.recorder.start();
+ const body=f.requests.find(r=>r.path==='/api/runs').body;
+ expect(body.paceTarget).toEqual({minSecPerKm:300,maxSecPerKm:345});expect(await f.native.intent()).toEqual(body);
+ runSetup.clear();
+});

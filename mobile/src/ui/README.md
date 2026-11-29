@@ -61,6 +61,7 @@ hidden from accessibility; every icon-only control has a text name.
 | Button | `<Button onClick={save}>Save</Button>` | primary (default), secondary, ghost (alias quiet), destructive; `size="sm"` (44 px), `block`; disabled (+ `reason` text), loading keeps width; `type="submit"`; `to` for links |
 | TextField | `<TextField label="Email" name="email" type="email"/>` | label, help, inline error (`error` prop, or `validate(value)` on blur), `clearable` 44 px clear button, focus, password eye, live new-password length hint; native uncontrolled values; reset restores masking |
 | Switch | `<Switch label="Share route shapes" name="shareRouteShapes"/>` | native checkbox with switch role; checked, unchecked, focus, disabled; works with FormData |
+| SelectField | `<SelectField label="Interval workout" value={id} onChange={…} options={[{value:'',label:'None'}]} help="…"/>` | native select (TalkBack friendly), 52 px, label above, chevron, optional help line; same border/focus as inputs |
 | Segmented | `<Segmented label="Period" options={['Week','Month']} value={v} onChange={set}/>` | single choice on a fill track; selected = raised surface + hairline; 40 px buttons in a 48 px track. Also styles `role=tablist` buttons via `aria-selected` (Stats tabs) |
 | Card | `<Card onClick={open}>…</Card>` | raised surface, r-lg, 16 px padding; `to`/`onClick` makes it a pressable link/button |
 | StatGrid / StatTile | `<StatGrid><StatTile label="Distance" value="5.2" unit="km" delta="+0.4" tone="accent"/></StatGrid>` | caption label, tabular number, unit, delta chip; one column under 340 px |
@@ -132,3 +133,8 @@ Motion helpers (`motion.jsx`): `CountUp`/`useCountUp` (hero values only), `HoldB
 
 ## Social (mobile/src/social)
 `KudosButton` (optimistic, rolls back), `CommentsSheet`, `ReportSheet` (reasons SPAM, HARASSMENT, INAPPROPRIATE, CHEATING, OTHER), `EditRunRow`/`EditRunSheet` (optional, never gates saving), `RouteThumb` (flat SVG, only when the server sends a route), `BlockedPage` (/you/privacy/blocked), `RequestsPage` (/community/requests). Every list has loading, empty, error and offline states (`useOnline`).
+
+## Wider-gap screens (2026-11-29)
+Run start sheet options (`runs/options.jsx`), Run screen pace chip, interval step panel and live-loss banner (`runs/live-effects.jsx`, `runs/run-extras.css`),
+interval list/builder (`workouts/`), planned routes and map plan mode (`routes/`, `map/`), season cards (`seasons/`, reuse RecapCard), team territory
+(`pages/team-territory-page.jsx`), Settings > Integrations (`health/pages.jsx`). Each has loading, empty, error and offline states and 48 px targets.

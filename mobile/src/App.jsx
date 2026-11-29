@@ -23,6 +23,13 @@ const MethodsPage=lazy(()=>import('./pages/settings-pages.jsx').then(m=>({defaul
 const SessionsPage=lazy(()=>import('./pages/settings-pages.jsx').then(m=>({default:m.SessionsPage})));
 const ChangePasswordPage=lazy(()=>import('./pages/settings-pages.jsx').then(m=>({default:m.ChangePasswordPage})));
 const SignOutControl=lazy(()=>import('./pages/settings-pages.jsx').then(m=>({default:m.SignOutControl})));
+const IntervalsPage=lazy(()=>import('./workouts/pages.jsx').then(m=>({default:m.IntervalsPage})));
+const IntervalBuilderPage=lazy(()=>import('./workouts/pages.jsx').then(m=>({default:m.IntervalBuilderPage})));
+const RoutesPage=lazy(()=>import('./routes/pages.jsx').then(m=>({default:m.RoutesPage})));
+const SeasonsPage=lazy(()=>import('./seasons/pages.jsx').then(m=>({default:m.SeasonsPage})));
+const SeasonResultPage=lazy(()=>import('./seasons/pages.jsx').then(m=>({default:m.SeasonResultPage})));
+const TeamTerritoryPage=lazy(()=>import('./pages/team-territory-page.jsx').then(m=>({default:m.TeamTerritoryPage})));
+const IntegrationsPage=lazy(()=>import('./health/pages.jsx').then(m=>({default:m.IntegrationsPage})));
 const WorkoutPage=lazy(()=>import('./pages/workout-pages.jsx').then(m=>({default:m.WorkoutPage})));
 const CommunityPage=lazy(()=>import('./pages/community-pages.jsx').then(m=>({default:m.CommunityPage})));
 const RunPage=lazy(()=>import('./runs/pages.jsx').then(m=>({default:m.RunPage})));
@@ -102,15 +109,16 @@ function AppContent({ downloadUrl, nativeWatch = watchNativeAuth }) {
     <Route path="/reset" element={<ResetPage key={generation} link={link} clearLink={clearLink} />} /><Route path="/verify" element={<VerifyPage key={generation} link={link} clearLink={clearLink} />} />
     <Route path="/run" element={<Protected><RunPage/></Protected>}/><Route path="/run/summary" element={<Protected><RunSummaryPage/></Protected>}/><Route path="/run/history" element={<Protected><RunHistoryPage/></Protected>}/><Route path="/run/history/:id" element={<Protected><RunDetailPage/></Protected>}/>
     <Route path="/notifications" element={<Protected><NotificationsPage/></Protected>}/>
-      <Route path="/settings/notifications" element={<Protected><NotificationSettingsPage/></Protected>}/>
-    <Route path="/stats" element={<Protected><StatsPage/></Protected>}/><Route path="/recap" element={<Protected><RecapPage/></Protected>}/><Route path="/goals" element={<Protected><GoalsPage/></Protected>}/><Route path="/you/gear" element={<Protected><GearPage/></Protected>}/>
+      <Route path="/settings/notifications" element={<Protected><NotificationSettingsPage/></Protected>}/><Route path="/settings/integrations" element={<Protected><IntegrationsPage/></Protected>}/>
+    <Route path="/stats" element={<Protected><StatsPage/></Protected>}/><Route path="/recap" element={<Protected><RecapPage/></Protected>}/><Route path="/seasons" element={<Protected><SeasonsPage/></Protected>}/><Route path="/season/:id" element={<Protected><SeasonResultPage/></Protected>}/><Route path="/goals" element={<Protected><GoalsPage/></Protected>}/><Route path="/you/gear" element={<Protected><GearPage/></Protected>}/>
     <Route path="/map" element={<Protected><TerritoryMapPage/></Protected>}/>
     <Route path="/home" element={<Protected><HomePage /></Protected>} />
     <Route path="/workout" element={<Protected><WorkoutPage /></Protected>} />
+    <Route path="/workout/intervals" element={<Protected><IntervalsPage /></Protected>} /><Route path="/workout/intervals/new" element={<Protected><IntervalBuilderPage /></Protected>} /><Route path="/workout/intervals/:id" element={<Protected><IntervalBuilderPage /></Protected>} /><Route path="/workout/routes" element={<Protected><RoutesPage /></Protected>} />
     <Route path="/community" element={<Protected><CommunityPage /></Protected>} /><Route path="/challenges/:id" element={<Protected><ChallengeDetailPage /></Protected>} />
     <Route path="/settings" element={<Protected><SettingsPage /></Protected>} />
     <Route path="/settings/methods" element={<Protected><MethodsPage /></Protected>} /><Route path="/settings/sessions" element={<Protected><SessionsPage /></Protected>} />
-    <Route path="/you" element={<Protected><ProfilePage /></Protected>} /><Route path="/you/privacy" element={<Protected><PrivacyPage /></Protected>} /><Route path="/you/privacy/blocked" element={<Protected><BlockedPage /></Protected>} /><Route path="/runners/:id" element={<Protected><RunnerPage /></Protected>} /><Route path="/community/requests" element={<Protected><RequestsPage /></Protected>} /><Route path="/you/privacy/home" element={<Protected><HomeAreaPage /></Protected>} />
+    <Route path="/you" element={<Protected><ProfilePage /></Protected>} /><Route path="/you/privacy" element={<Protected><PrivacyPage /></Protected>} /><Route path="/you/privacy/blocked" element={<Protected><BlockedPage /></Protected>} /><Route path="/runners/:id" element={<Protected><RunnerPage /></Protected>} /><Route path="/community/requests" element={<Protected><RequestsPage /></Protected>} /><Route path="/community/team-territory" element={<Protected><TeamTerritoryPage /></Protected>} /><Route path="/you/privacy/home" element={<Protected><HomeAreaPage /></Protected>} />
     <Route path="/you/consent" element={<Protected><ConsentPage /></Protected>} /><Route path="/settings/export" element={<Protected><ExportPage /></Protected>} />
     <Route path="/settings/delete" element={<Protected><DeletePage /></Protected>} /><Route path="/settings/password" element={<Protected><ChangePasswordPage /></Protected>} />
     <Route path="/settings/profile" element={<Navigate to="/you" replace/>}/><Route path="/settings/privacy" element={<Navigate to="/you/privacy" replace/>}/><Route path="/settings/consent" element={<Navigate to="/you/consent" replace/>}/>

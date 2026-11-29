@@ -102,8 +102,8 @@ export function routeForNotification(data = {}) {
     case 'TEAM': return '/community';
     case 'CHALLENGE': return targetKind === 'challenge' && targetId ? `/challenges/${targetId}` : '/community';
     case 'GOAL': return targetKind === 'gear' ? '/you/gear' : '/goals';
-    case 'SEASON_ENDED': return '/stats';
-    case 'HEX_LOST': return '/map';
+    case 'SEASON_ENDED': return targetKind === 'season' && targetId ? `/season/${targetId}` : '/seasons';
+    case 'HEX_LOST': case 'HEX_LOST_LIVE': return '/map';
     default:
       if (targetId && targetKind === 'run') return `/run/history/${targetId}`;
       if (targetId && targetKind === 'user') return `/runners/${targetId}`;

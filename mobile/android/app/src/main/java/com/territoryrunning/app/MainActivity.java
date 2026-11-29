@@ -12,6 +12,8 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         RecorderRegistration.register(this);
+        // App-owned Health Connect writer (Android 14+ framework API, no library). Inactive until the runner opts in.
+        registerPlugin(HealthConnectPlugin.class);
         super.onCreate(savedInstanceState);
         // Without google-services.json Firebase is never initialised and the stock push plugin's register()
         // crashes the app. Replace it (same JS name) with a stub that resolves or rejects safely.

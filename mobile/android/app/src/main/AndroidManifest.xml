@@ -42,6 +42,19 @@
 
         </activity>
 
+        <!-- Health Connect (Android 14+) requires a privacy rationale entry point before it grants health permissions.
+             It opens the app; Settings > Integrations explains exactly what is written. -->
+        <activity-alias
+            android:name="ViewPermissionUsageActivity"
+            android:exported="true"
+            android:targetActivity=".MainActivity"
+            android:permission="android.permission.START_VIEW_PERMISSION_USAGE">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />
+                <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
+            </intent-filter>
+        </activity-alias>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -61,6 +74,9 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Health Connect, write only, asked only after the runner turns it on in Settings > Integrations. Nothing is read. -->
+    <uses-permission android:name="android.permission.health.WRITE_EXERCISE" />
+    <uses-permission android:name="android.permission.health.WRITE_DISTANCE" />
     <!-- Android 13+: asked only after the in-app explainer, and only when push is available (Firebase file present at build time). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Credential Manager includes AndroidX biometric transitively. This app

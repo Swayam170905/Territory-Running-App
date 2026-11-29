@@ -16,7 +16,9 @@ const point=z.strictObject({seq:z.number().int().min(0).max(2147483647),lat:fini
   accuracyM:finite.nonnegative(),speedMps:finite.nonnegative().nullable(),altitudeM:finite.nullable(),bearingDeg:finite.min(0).lt(360).nullable(),
   provider:z.enum(['gps','network','fused','passive','unknown']),isMock:z.boolean().nullable(),segmentId:id.optional(),elapsedMs:finite.nonnegative().max(86400000),deviceTimestamp:date})
   .refine(p=>p.lat!==0||p.lng!==0);
-const create=z.strictObject({clientRunId:id,startedAt:date,device});
+// Optional live pace target from the Run start sheet, in seconds per km (min = faster bound). Stored in run_signals.
+const paceTarget=z.strictObject({minSecPerKm:z.number().int().min(120).max(1200),maxSecPerKm:z.number().int().min(120).max(1200)}).refine(v=>v.minSecPerKm<v.maxSecPerKm);
+const create=z.strictObject({clientRunId:id,startedAt:date,device,paceTarget:paceTarget.optional()});
 const batch=z.strictObject({batchKey:z.string().min(3).max(60),points:z.array(point).min(1).max(500),events,
   batteryLevel:finite.min(0).max(100).nullable(),stepDelta:z.number().int().min(0).max(100000).nullable(),invalidDropped:z.number().int().min(0).max(100000).default(0)});
 const control=z.strictObject({eventId:id,recordedAt:date,elapsedMs:finite.nonnegative().max(86400000),position:position.nullable().optional(),
@@ -28,4 +30,4 @@ const list=z.strictObject({limit:z.coerce.number().int().min(1).max(100).default
   minDistanceM:z.coerce.number().int().min(0).max(1000000).optional(),maxDistanceM:z.coerce.number().int().min(0).max(1000000).optional(),
   status:z.enum(['VALID','FLAGGED','REJECTED','PENDING','PENDING_VALIDATION','UPLOADING']).optional()}).refine(v=>!(v.from&&v.to&&v.from>v.to)&&!(v.minDistanceM!==undefined&&v.maxDistanceM!==undefined&&v.minDistanceM>v.maxDistanceM));
 const detail=z.strictObject({afterSeq:z.coerce.number().int().min(-1).max(2147483647).default(-1),pointLimit:z.coerce.number().int().min(1).max(2000).default(1000)});
-module.exports={id,position,device,event,point,create,batch,control,signal,finish,list,detail,params:z.strictObject({id}),empty:z.strictObject({})};
+module.exports={paceTarget,id,position,device,event,point,create,batch,control,signal,finish,list,detail,params:z.strictObject({id}),empty:z.strictObject({})};

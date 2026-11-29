@@ -1,0 +1,16 @@
+.interval-list { list-style: none; margin: 0 0 var(--sp-4); padding: 0; display: grid; gap: var(--sp-3); }
+.interval-card { display: grid; gap: var(--sp-2); }
+.interval-card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); }
+.interval-card h2 { margin: 0; overflow-wrap: anywhere; }
+.interval-card p { margin: 0; }
+.interval-chip { flex: 0 0 auto; padding: 2px var(--sp-3); border-radius: var(--r-pill); background: var(--accent-dim); color: var(--accent-bright); font: 600 var(--fs-caption, .75rem)/1.4 var(--font-body); }
+.interval-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.interval-actions .ui-button { min-height: 48px; }
+.step-field { margin: 0 0 var(--sp-4); padding: 0; border: 0; display: grid; gap: var(--sp-3); }
+.step-field legend { padding: 0; margin-bottom: var(--sp-2); font: 600 var(--fs-headline)/var(--lh-headline) var(--font-body); color: var(--text); }
+.step-field .ui-field { margin-bottom: 0; }
+.stepper { display: grid; grid-template-columns: 56px 1fr 56px; align-items: center; gap: var(--sp-3); }
+.stepper .ui-button { min-height: 52px; font: 700 var(--fs-headline)/1 var(--font-heading); }
+.stepper-value { text-align: center; font: 700 var(--fs-title)/var(--lh-title) var(--font-heading); font-variant-numeric: tabular-nums; }
+.interval-total { margin: 0 0 var(--sp-4); }
+.interval-form-actions { display: grid; gap: var(--sp-2); }

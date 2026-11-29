@@ -106,6 +106,8 @@ function readConfig(env = process.env) {
     gearWriteLimit:integer(env.GEAR_WRITE_LIMIT,60,'GEAR_WRITE_LIMIT',1,10000),
     goalWriteLimit:integer(env.GOAL_WRITE_LIMIT,30,'GOAL_WRITE_LIMIT',1,10000),
     exportRequestLimit:integer(env.EXPORT_REQUEST_LIMIT,3,'EXPORT_REQUEST_LIMIT',1,1000),
+    featureReadLimit:integer(env.FEATURE_READ_LIMIT,300,'FEATURE_READ_LIMIT',1,100000),
+    routePlanLimit:integer(env.ROUTE_PLAN_LIMIT,60,'ROUTE_PLAN_LIMIT',1,10000),
     fcm: readFcm(env),
     host,
     trustProxy: Number(trustProxyRaw),
@@ -127,4 +129,4 @@ function readConfig(env = process.env) {
   };
 }
 
-module.exports = { readConfig };
+module.exports = { readConfig, readFcm };

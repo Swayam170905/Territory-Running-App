@@ -23,7 +23,7 @@ function dto(row){return {id:row.id,clientRunId:row.clientRunId,startedAt:row.st
   paceSecondsPerKm:row.distanceM>0&&row.durationS!==null?Math.round(row.durationS*1000/row.distanceM):null,
   informationalReviews:row.runSignals.summary?.reviews||[],restricted:!!row.runSignals.summary?.restricted,validationReasons:row.runSignals.summary?.validation?.reasons||[],region:row.runSignals.summary?.region||null,
   sequenceGaps:row.runSignals.sequenceGaps||[],routeSegments:row.runSignals.summary?.routeSegments||[],
-  title:row.title??null,description:row.description??null,perceivedEffort:row.perceivedEffort??null,hiddenFromFeed:!!row.hiddenFromFeed,gearId:row.gearId??null};}
+  title:row.title??null,description:row.description??null,perceivedEffort:row.perceivedEffort??null,hiddenFromFeed:!!row.hiddenFromFeed,gearId:row.gearId??null,paceTarget:row.runSignals?.paceTarget||null};}
 function createRunService({prisma,config}){
   const consent=createConsentService({prisma,config});
   async function transaction(req,task){return prisma.$transaction(async tx=>{await lockAccountWork(tx,req.authUser.id);const user=await currentAccount(tx,req);return task(tx,user,await databaseNow(tx));},{timeout:30000,maxWait:15000});}
@@ -54,7 +54,7 @@ function createRunService({prisma,config}){
     if(+input.startedAt>+now||+now-+input.startedAt>300000)fail(400,'CLOCK_OUT_OF_SYNC','Check your phone clock and try starting again.');
     if(await tx.run.findFirst({where:{userId:user.id,status:'ACTIVE',deletedAt:null},select:{id:true}}))fail(409,'RUN_ACTIVE_ELSEWHERE','A run is already active. Resume it, cancel this start, or end it after ten minutes without new points.');
     const run=await tx.run.create({data:{userId:user.id,gearId:await defaultGearId(tx,user.id),clientRunId:input.clientRunId,startedAt:input.startedAt,endedAt:null,durationS:null,distanceM:0,status:'ACTIVE',appVersion:input.device.appVersion,
-      runSignals:{version:1,device:input.device,consentVersions:config.consentVersions,recordingState:'ACTIVE',segments:[{id:input.clientRunId,startedAt:input.startedAt.toISOString(),endedAt:null}],controls:[],events:[],pointMeta:{},batches:{},sequenceGaps:[]}}});
+      runSignals:{version:1,device:input.device,consentVersions:config.consentVersions,recordingState:'ACTIVE',segments:[{id:input.clientRunId,startedAt:input.startedAt.toISOString(),endedAt:null}],controls:[],events:[],pointMeta:{},batches:{},sequenceGaps:[],...(input.paceTarget?{paceTarget:input.paceTarget}:{})}}});
     return {created:true,run:dto(run),serverTime:now};
   });}
   async function points(req,id,input){return transaction(req,async(tx,user,now)=>{
@@ -191,7 +191,7 @@ function createRunService({prisma,config}){
     const where={userId:user.id,deletedAt:null,...(input.status?{status:input.status}:input.active?{status:input.active==='true'?'ACTIVE':{not:'ACTIVE'}}:{}),...(input.from||input.to?{startedAt:{...(input.from?{gte:input.from}:{}),...(input.to?{lte:input.to}:{})}}:{}),...(input.minDistanceM!==undefined||input.maxDistanceM!==undefined?{distanceM:{...(input.minDistanceM!==undefined?{gte:input.minDistanceM}:{}),...(input.maxDistanceM!==undefined?{lte:input.maxDistanceM}:{})}}:{}),...(cursor?{OR:[{startedAt:{lt:cursor.startedAt}},{startedAt:cursor.startedAt,id:{lt:cursor.id}}]}:{})};
     // History never loads the potentially large per-point journal into Node.
     const rows=await tx.run.findMany({where,select:{id:true,clientRunId:true,startedAt:true,endedAt:true,distanceM:true,durationS:true,status:true,mockGps:true,createdAt:true,title:true,description:true,perceivedEffort:true,hiddenFromFeed:true,gearId:true},orderBy:[{startedAt:'desc'},{id:'desc'}],take:input.limit+1}),more=rows.length>input.limit,page=rows.slice(0,input.limit),last=page.at(-1);
-    if(page.length){const summaries=await tx.$queryRaw`SELECT id,jsonb_build_object('recordingState',run_signals->'recordingState','summary',run_signals->'summary','sequenceGaps',run_signals->'sequenceGaps') AS signals FROM runs WHERE id IN (${Prisma.join(page.map(row=>Prisma.sql`${row.id}::uuid`))})`;
+    if(page.length){const summaries=await tx.$queryRaw`SELECT id,jsonb_build_object('recordingState',run_signals->'recordingState','summary',run_signals->'summary','sequenceGaps',run_signals->'sequenceGaps','paceTarget',run_signals->'paceTarget') AS signals FROM runs WHERE id IN (${Prisma.join(page.map(row=>Prisma.sql`${row.id}::uuid`))})`;
       const byId=new Map(summaries.map(row=>[row.id,row.signals]));for(const row of page)row.runSignals=byId.get(row.id);}
     const counts=await socialCounts(tx,user.id,page.map(row=>row.id));
     return {runs:page.map(row=>({...dto(row),social:counts.get(row.id)||NO_SOCIAL})),nextCursor:more?Buffer.from(JSON.stringify({id:last.id,startedAt:last.startedAt})).toString('base64url'):null,recordingAllowed:(await consent.recordingPermission(tx,user.id)).allowed};

@@ -52,6 +52,7 @@ async function ownData(tx,userId) {
   const goalRows=await tx.goal.findMany({where:{userId},orderBy:[{createdAt:'asc'},{id:'asc'}],select:{metric:true,period:true,targetValue:true,archivedAt:true,createdAt:true}});
   const gearRows=await tx.gear.findMany({where:{userId},orderBy:[{createdAt:'asc'},{id:'asc'}],select:{id:true,name:true,brand:true,kind:true,startDistanceM:true,retireAtM:true,retiredAt:true,createdAt:true}});
   const gearStats=await mileageOf(tx,userId,gearRows.map(g=>g.id));
+  const seasonRows=await tx.seasonScore.findMany({where:{userId},orderBy:{seasonId:'asc'},select:{hexesHeld:true,distanceM:true,finalRank:true,season:{select:{name:true,startsAt:true,endsAt:true}}}});
   const challengeRows=await tx.challengeParticipant.findMany({where:{userId},orderBy:[{joinedAt:'asc'},{challengeId:'asc'}],select:{joinedAt:true,completedAt:true,challenge:{select:{title:true,metric:true,targetValue:true,startsAt:true,endsAt:true,teamId:true}}}});
   return {formatVersion:1,profile,privacy:privacy?{...privacyDto(privacy),homeHex:privacy.homeHex,hideRadiusM:privacy.hideRadiusM}:{profileVisibility:'PRIVATE',appearOnLeaderboards:false,shareRouteShapes:false},
     consents:consents.map(recordDto),runs,
@@ -66,6 +67,7 @@ async function ownData(tx,userId) {
     goals:goalRows,
     gear:gearRows.map(({id,...g})=>({...g,distanceM:g.startDistanceM+(gearStats.get(id)?.m??0),runCount:gearStats.get(id)?.n??0})),
     challenges:challengeRows.map(({challenge:{teamId,...c},...p})=>({...c,teamOnly:teamId!==null,...p})),
+    seasonResults:seasonRows.map(({season,distanceM,...r})=>({season:season.name,startsAt:season.startsAt,endsAt:season.endsAt,...r,distanceM:Number(distanceM)})),
     notificationSettings:notificationSettings||null,pushDevices:devices,
     teams:membership?[membership]:[],notifications:notifications.map(row=>({...row,title:notificationTitles[row.type],body:row.type==='HEX_LOST'?'Runner captured territory you held.':null})),
     redactions:'Other runners are labelled Runner. Flag and notification free text is omitted because it can identify other people. Comments written by other runners are counted, not quoted. Team member lists, invite codes and authentication secrets are excluded.'};

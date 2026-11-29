@@ -17,6 +17,12 @@ advisory lock) -> Postgres -> JSON -> page. Errors are `{error:{code,message}}`;
 | Start intent (clientRunId) | native journal | yes | server run row once created |
 | Splits and laps of the live run | localStorage `tr.run.live` (per run id) | yes, UI only | derived from recorder distance |
 | Run prefs (auto-pause, cues) | localStorage | yes | device |
+| Next-run setup (pace target, workout id, route id) | localStorage `tr.run.setup` | yes | device |
+| Plan bound to the live run (pace target, workout steps + current step, route copy) | localStorage `tr.run.plan` (per run id) | yes, cleared when the run ends | device; pace target also in `runs.run_signals` |
+| Interval workout templates (max 20) | localStorage `tr.workouts.v1` | yes | device only, never uploaded |
+| Planned routes (max 20, waypoints + cell ids) | localStorage `tr.routes.<userId>` | yes | device only; the server only computes the cell chain |
+| Live-loss banner cursor | localStorage `tr.run.liveLoss` (per run id) | yes | `run_hexes` |
+| Health Connect opt-in, enabled time, ids written | localStorage `tr.health` | yes | device; records live in Health Connect |
 | Unread badge count | memory, polled every 60 s | no | `notifications` |
 | Page data (map, feed, stats, teams) | memory per page | no | database |
 
@@ -92,6 +98,18 @@ sequenceDiagram
 All in one transaction: a crash leaves either nothing or everything. A retried finish returns the stored run.
 A FLAGGED run claims nothing and leaves `user_stats` untouched. Concurrent claims on one hex end with one owner
 (primary key, sorted row locks, cooldown in the upsert WHERE).
+Inside the same transaction, a runner whose cells were captured gets a HEX_LOST notification; if that runner is
+recording (ACTIVE run started < 24 h ago) it is a live one (map target, push type HEX_LOST_LIVE), at most one per
+60 s. While recording, the Run screen also polls `GET /territory/live-losses?since` every 30 s (online only) and
+shows "N hexes just lost in <region>" at most once a minute. After a VALID finish, if the runner opted in, the phone
+writes one running session + distance to Health Connect (Android 14+, `clientRecordId territory-run:<runId>`).
+
+## Seasons
+`node scripts/season.js end --name X` -> `closeSeason`: lock season, status ENDED, `season_scores` snapshot (one
+row per opted-in runner with territory or runs), then one SEASON_ENDED notification per top-10 placement holder.
+`GET /me/seasons/:id/result` recomputes placements from that snapshot; the phone draws the season card with the
+Recap card renderer. Team territory (`GET /teams/me/territory`) is derived at read time from `hex_ownership` and
+current `team_members`, never stored.
 
 ## Map view
 `GET /api/territory/hexes?bbox` -> `territory/service` reads `hex_ownership` joined to privacy: `canView` decides whether

@@ -48,6 +48,9 @@ function createCommunityRouter({prisma,config,clock,hooks}){
 
   router.get('/teams/me',auth,q(empty),wrap(async(req,res)=>res.json(await service.myTeam(req))));
   router.get('/teams/me/members',auth,q(empty),wrap(async(req,res)=>res.json(await service.members(req))));
+  const reads=rateLimit({windowMs:15*60000,limit:config.featureReadLimit,standardHeaders:'draft-8',legacyHeaders:false,keyGenerator:req=>`territory:${req.authUser.id}`,
+    handler:(_req,res)=>res.status(429).json({error:{code:'RATE_LIMITED',message:'Too many requests. Please try again later.'}})});
+  router.get('/teams/me/territory',auth,reads,q(empty),wrap(async(req,res)=>res.json(await service.teamTerritory(req))));
   router.get('/teams/me/activity',auth,q(listQuery),wrap(async(req,res)=>res.json(await service.teamActivity(req,req.queryInput))));
   router.post('/teams',auth,json,b(createBody),writes('team'),wrap(async(req,res)=>res.status(201).json(await service.createTeam(req,req.bodyInput))));
   router.post('/teams/join',auth,json,b(joinBody),writes('team'),wrap(async(req,res)=>res.json(await service.joinTeam(req,req.bodyInput))));

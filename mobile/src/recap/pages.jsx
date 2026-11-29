@@ -1,6 +1,6 @@
 import {useCallback,useEffect,useState} from 'react';
 import {useAuth} from '../auth/context.jsx';
-import {Button,EmptyState,ErrorState,Icon,InlineNotice,Segmented,Skeleton} from '../ui/index.jsx';
+import {Button,EmptyState,ErrorState,Icon,InlineNotice,ListRow,Section,Segmented,Skeleton} from '../ui/index.jsx';
 import {useResource} from '../pages/use-resource.js';
 import {useUnits} from '../stats/pages.jsx';
 import {canShare} from '../stats/share.js';
@@ -44,5 +44,6 @@ export function RecapPage(){
     {current&&(isEmptyRecap(current)
       ?<EmptyState title={period==='week'?'No runs in the last 7 days':'No runs this year yet'} action={<Button to="/run">Start a run</Button>}>Your recap fills in after your first valid run: distance, active days, territory captured and your best run.</EmptyState>
       :<><RecapCard model={recapModel(current,units)}/><ShareRecap recap={current} units={units}/></>)}
+    <Section><ListRow to="/seasons" icon="trophy" label="Season cards" subtitle="Badges from seasons that have ended"/></Section>
   </section>;
 }

@@ -11,7 +11,7 @@ export const TABS = [
   { to: '/settings', label: 'Settings', icon: 'settings' },
   { to: '/you', label: 'You', icon: 'user' },
 ];
-const TITLES = { '/': 'Territory Run', '/welcome': 'Territory Run', '/home': 'Territory Run', '/workout': 'Workout', '/community': 'Community', '/run': 'Run', '/map': 'Territory map', '/notifications': 'Notifications', '/run/history': 'Run history', '/recap': 'Recap', '/goals': 'Goals', '/you/gear': 'Gear', '/run/summary': 'Run summary', '/you': 'You', '/you/privacy': 'Privacy', '/you/consent': 'Consent',
+const TITLES = { '/': 'Territory Run', '/welcome': 'Territory Run', '/home': 'Territory Run', '/workout': 'Workout', '/workout/intervals': 'Interval workouts', '/workout/intervals/new': 'New workout', '/workout/routes': 'Planned routes', '/seasons': 'Season cards', '/community/team-territory': 'Team territory', '/settings/integrations': 'Integrations', '/community': 'Community', '/run': 'Run', '/map': 'Territory map', '/notifications': 'Notifications', '/run/history': 'Run history', '/recap': 'Recap', '/goals': 'Goals', '/you/gear': 'Gear', '/run/summary': 'Run summary', '/you': 'You', '/you/privacy': 'Privacy', '/you/consent': 'Consent',
   '/settings': 'Settings', '/settings/methods': 'Sign-in methods', '/settings/sessions': 'Active sessions',
   '/settings/password': 'Password', '/settings/export': 'Export data', '/settings/delete': 'Delete account', '/settings/notifications': 'Notifications',
   '/stats': 'Stats', '/community/requests': 'Follow requests', '/you/privacy/blocked': 'Blocked runners', '/you/privacy/home': 'Home area',
@@ -35,7 +35,7 @@ export function Shell({ user, children, renderRoutes, footer, showFooter = true,
   const canCache = identity && CACHEABLE.has(location.pathname);
   if (canCache) cache.current.set(location.pathname, location);
   const activeTab = location.pathname.startsWith('/you') ? '/you' : location.pathname.startsWith('/settings') || location.pathname === '/verify' ? '/settings'
-    : location.pathname === '/community' ? '/community' : location.pathname === '/workout' || location.pathname.startsWith('/run') ? '/workout' : '/home';
+    : location.pathname.startsWith('/community') ? '/community' : location.pathname.startsWith('/workout') || location.pathname.startsWith('/run') ? '/workout' : '/home';
   const root = ROOT_ROUTES.has(location.pathname), backRef = useRef(null);
   backRef.current = (native = false) => {
     if (closeTopOverlay()) return;
@@ -58,7 +58,7 @@ export function Shell({ user, children, renderRoutes, footer, showFooter = true,
   }, [location.key, location.pathname]);
   const direction = type === 'POP' || location.state?.direction === 'back' ? 'back' : location.state?.tab ? 'tab' : 'forward';
   const title = TITLES[location.pathname] || (location.pathname.startsWith('/runners/') ? 'Runner' : location.pathname.startsWith('/challenges/') ? 'Challenge'
-    : location.pathname.startsWith('/run/history/') ? 'Run detail' : 'Territory Run');
+    : location.pathname.startsWith('/run/history/') ? 'Run detail' : location.pathname.startsWith('/workout/intervals/') ? 'Edit workout' : location.pathname.startsWith('/season/') ? 'Season card' : 'Territory Run');
   return <Screen title={title} onBack={!root ? () => backRef.current() : undefined}
     className={location.pathname === '/' || location.pathname === '/welcome' ? 'shell-welcome' : ''} scrollRef={scroll}
     onScroll={event => positions.current.set(location.pathname, event.currentTarget.scrollTop)}

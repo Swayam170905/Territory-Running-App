@@ -72,5 +72,13 @@ P2 retention:
 
 Skip for now: watch apps, training plans, group runs, coached audio, route navigation turn-by-turn, custom banners. They are big and off the territory core.
 
+## 5a. P1 status (built on feat/pre-launch, 2026-11-29; details in WIDER_GAP_REPORT.md)
+All eight P1 items are built, with no schema change. Health Connect is write only, which deviates from item 7's "read and write": steps and distance are not read for a cross-check (see report).
+Dependency log: no new npm or Gradle dependency was added. Health Connect uses an app-owned Capacitor plugin
+(`HealthConnectPlugin.java`) over the Android 14+ framework API `android.health.connect`. `@capgo/capacitor-health@8.13.0`
+was evaluated and rejected: it has no workout-write call and its manifest declares about 49 health permissions.
+Cost: Android 13 and older cannot sync (the switch explains why). The Jetpack `androidx.health.connect:connect-client`
+library would cover Android 9-13 via the Health Connect app; adding it needs owner approval (Kotlin coroutines bridge).
+
 ## 6. Already built this month (do not rebuild)
-Social (kudos, comments, follow requests, blocks, reports), notification settings and push, goals, challenges (admin-created), gear, home-area privacy, records timeline, streaks, recap cards, team activity feed and totals, route previews, map tile configurable, auto-pause and voice cues and keep-screen-on, pre-launch bug fixes.
+Social (kudos, comments, follow requests, blocks, reports), notification settings and push, goals, challenges (admin-created), gear, home-area privacy, records timeline, streaks, recap cards, team activity feed and totals, route previews, map tile configurable, auto-pause and voice cues and keep-screen-on, pre-launch bug fixes, and the eight P1 items in 5a.

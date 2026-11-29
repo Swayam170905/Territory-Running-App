@@ -80,7 +80,9 @@ function createPushService({ prisma, config, logger = console.info, fetchImpl = 
       if (!devices.length) return 'no_device';
       if (!underFloodCap(n.userId)) return 'capped';
       const { text, target } = splitBody(n.body);
-      const data = { type: n.type, notificationId: n.id, ...(target ? { targetKind: target.kind, targetId: target.id } : {}) };
+      // A live overtake ping (HEX_LOST row targeting the map) is announced to the app as HEX_LOST_LIVE.
+      const type = n.type === 'HEX_LOST' && target?.kind === 'map' ? 'HEX_LOST_LIVE' : n.type;
+      const data = { type, notificationId: n.id, ...(target ? { targetKind: target.kind, targetId: target.id } : {}) };
       const message = { notification: { title: n.title, ...(text ? { body: text } : {}) }, data, android: { priority: 'NORMAL', notification: { channel_id: 'default' } } };
       let sent = 0;
       for (const device of devices) {

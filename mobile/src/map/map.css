@@ -42,3 +42,19 @@
 
 /* Same containment for the route preview on run detail and summary, which share the screen with dialogs. */
 .route-map { isolation: isolate; }
+
+/* Plan a route: bottom panel over the map. FABs and the legend move up out of its way. */
+.plan-panel { position: absolute; left: var(--sp-3); right: var(--sp-3); bottom: var(--sp-4); z-index: 600; display: grid; gap: var(--sp-2); padding: var(--sp-4);
+  border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface-raised); color: var(--text); box-shadow: var(--shadow-float); }
+.app-shell:not(:has(> footer)) .plan-panel { bottom: calc(var(--sp-4) + var(--safe-bottom)); }
+.plan-panel-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); }
+.plan-panel h2 { margin: 0; }
+.plan-panel p { margin: 0; }
+.plan-close { width: 48px; height: 48px; display: grid; place-items: center; margin: -8px -8px -8px 0; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text-2); }
+.plan-close:active { background: var(--fill-3); }
+.plan-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.plan-actions .ui-button { min-height: 48px; }
+.plan-actions .ui-button:last-child { margin-left: auto; }
+.map-planning .map-fabs { bottom: 210px; }
+.map-planning .map-legend { bottom: 210px; }
+.map-planning .map-canvas { cursor: crosshair; }

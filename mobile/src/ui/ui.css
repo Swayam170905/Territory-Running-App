@@ -305,3 +305,7 @@
 .run-finish { display: grid; justify-items: center; gap: var(--sp-1); }
 .run-finish .small { margin: 0; font-size: var(--fs-caption); line-height: var(--lh-caption); }
 .run-discard { justify-self: center; margin-top: var(--sp-2); }
+
+/* SelectField: native select with a chevron, same height and border as inputs. */
+.ui-select select { width: 100%; appearance: none; -webkit-appearance: none; padding-right: 48px; }
+.ui-select svg { position: absolute; right: 14px; top: 50%; transform: translateY(-50%) rotate(90deg); pointer-events: none; color: var(--text-3); }

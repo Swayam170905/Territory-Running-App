@@ -12,7 +12,9 @@ import {HoldButton} from '../ui/motion.jsx';
 import {NewRecordsMoment,Splits} from '../stats/pages.jsx';
 import {historyQuery,shareText} from '../stats/chart.js';
 import {canShare,shareSummary} from '../stats/share.js';
-import {LapButton,LivePanel} from './live-effects.jsx';
+import {LapButton,LivePanel,LiveLossBanner,PaceTargetChip,PlannedRouteRow,WorkoutPanel} from './live-effects.jsx';
+import {RunOptions} from './options.jsx';
+import './run-extras.css';
 import {EditRunRow} from '../social/edit-run.jsx';
 import {CommentsSheet} from '../social/comments.jsx';
 import {countLabel} from '../social/shared.js';
@@ -49,7 +51,7 @@ function PermissionFlow(){
     {!p.background&&<p className="small">Foreground only pauses when you leave this app or lock the screen. Keep the app visible.</p>}</>,
   notifications:<><h2>Controls while you run</h2><p>Allow notifications to see time, distance, Pause and Stop without opening the app. If declined, Android still runs its location service and lists it in Active apps; the drawer notification may be hidden.</p><Button loading={working} onClick={()=>request('requestNotifications')}>Allow recording notification</Button><Button variant="secondary" onClick={advance}>Continue without notification</Button></>,
   activity:<><h2>Optional step signal</h2><p>Activity recognition adds a step-count signal during GPS runs. It never replaces GPS distance. Declining does not affect your run or add a penalty.</p><Button loading={working} onClick={()=>request('requestActivity')}>Allow step signal</Button><Button variant="secondary" onClick={advance}>Continue without steps</Button></>,
-  ready:<><h2>Ready when you are</h2><p>Starting needs a connection to reserve one run for this account. After confirmation, recording, pausing and finishing work offline; encrypted points upload when your connection returns.</p>{!p.background&&<InlineNotice>Foreground only: keep this app visible and the screen on.</InlineNotice>}<Button loading={state.busy} onClick={safe(()=>recorder.start())}>Start run</Button></>,
+  ready:<><h2>Ready when you are</h2><p>Starting needs a connection to reserve one run for this account. After confirmation, recording, pausing and finishing work offline; encrypted points upload when your connection returns.</p>{!p.background&&<InlineNotice>Foreground only: keep this app visible and the screen on.</InlineNotice>}<RunOptions/><Button loading={state.busy} onClick={safe(()=>recorder.start())}>Start run</Button></>,
  };
  return <Sheet title="Before your run" onClose={recorder.cancelFlow}><div className="stack">{panels[state.flow]}{state.error&&<InlineNotice error>{state.error}</InlineNotice>}</div></Sheet>;
 }
@@ -62,9 +64,10 @@ export function RunPage(){
    {notice&&<InlineNotice error={Boolean(state.error)}>{notice}</InlineNotice>}
    {!state.available&&!state.error&&<Skeleton label="Opening encrypted run storage…"/>}
    {state.available&&['IDLE','DONE'].includes(state.state)&&!state.remoteRun&&<EmptyState title="Take it outside" action={<Button block loading={state.busy} onClick={safe(recorder.prepare)}>{state.startPending?'Recover start confirmation':'Start a run'}</Button>}>GPS records your route and claims the hexes you cover. Treadmill and indoor runs record time only, with no distance or territory.</EmptyState>}
-   {active&&<div className="run-live"><span className={`gps-chip ${state.weakGps?'gps-chip--weak':state.gettingGps?'gps-chip--wait':state.state==='PAUSED'?'gps-chip--paused':''}`} role="status">{state.weakGps?'Weak GPS':state.gettingGps?'Waiting for GPS':state.state==='PAUSED'?'Paused':'GPS good'}</span><Stats distanceM={state.distanceM} durationS={state.elapsedMs/1000} units={units}/>
+   {active&&<div className="run-live"><span className={`gps-chip ${state.weakGps?'gps-chip--weak':state.gettingGps?'gps-chip--wait':state.state==='PAUSED'?'gps-chip--paused':''}`} role="status">{state.weakGps?'Weak GPS':state.gettingGps?'Waiting for GPS':state.state==='PAUSED'?'Paused':'GPS good'}</span><LiveLossBanner/><Stats distanceM={state.distanceM} durationS={state.elapsedMs/1000} units={units}/><PaceTargetChip/><WorkoutPanel/>
      {state.simulated&&<InlineNotice>Simulated desk run. These points are marked mock and are not a real outdoor run.</InlineNotice>}
      <LivePanel units={units}/>
+     <PlannedRouteRow/>
      <p className="small run-sync" role="status">{state.sync==='waiting'?'Waiting for signal':state.sync==='uploading'?'Uploading saved points…':'All saved'}. {state.pendingPoints||0} {state.pendingPoints===1?'point':'points'} waiting on this phone.</p>
      {state.recovery&&<InlineNotice>{state.reboot?'Your phone restarted. Finish at the last saved point; no gap is filled.':'Recording was interrupted. Resume as a new segment, or finish the saved run. No location is invented for the gap.'}</InlineNotice>}
      {state.state==='ACTIVE'&&<LapButton/>}

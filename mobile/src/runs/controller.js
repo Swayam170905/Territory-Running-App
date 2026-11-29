@@ -1,10 +1,14 @@
 import { ApiError } from '../auth/errors.js';
 import { recordingDecision } from '../profile/consent-controls.js';
 import { readRunPrefs } from './prefs.js';
+import { runSetup } from './setup.js';
 import { isGoneStatus, runErrorText } from './format.js';
 import { noteRunFinished } from '../notifications/service.js';
 
-export function createRecordingController({api,native,getAuth,now=()=>Date.now(),random=Math.random,getPrefs=readRunPrefs,keepCopy=null}) {
+// The optional pace target from the start sheet travels in the start body (stored in run_signals, no schema change).
+// It is part of the persisted start intent, so a replayed start sends the same body.
+function paceTargetBody(getSetup){try{const t=getSetup()?.paceTarget;return t?{paceTarget:{minSecPerKm:t.minSecPerKm,maxSecPerKm:t.maxSecPerKm}}:{};}catch{return {};}}
+export function createRecordingController({api,native,getAuth,now=()=>Date.now(),random=Math.random,getPrefs=readRunPrefs,getSetup=()=>runSetup.get(),keepCopy=null}) {
   const debugBuild=typeof __RUN_DEBUG__!=='undefined'&&__RUN_DEBUG__;
   const clearRun={runId:null,distanceM:0,elapsedMs:0,pendingPoints:0,pointCount:0,pendingActions:0,recovery:false,reboot:false,simulated:false,foregroundOnly:false,storageFailed:false,rescueCount:0,weakGps:false,gettingGps:false,pauseReason:'',autoPause:false,startPending:false,units:null,message:''};
   let state={...clearRun,state:'IDLE',available:false,ownerId:null,distanceM:0,elapsedMs:0,pendingPoints:0,busy:false,error:'',sync:'saved',flow:null};
@@ -106,7 +110,7 @@ export function createRecordingController({api,native,getAuth,now=()=>Date.now()
       const device=await native.deviceInfo();api.setInstallId(device.installId);
       const profile=await api.request('/api/me/profile');
       const existing=await native.intent();
-      const body=existing.clientRunId?existing:await native.prepareIntent({body:{clientRunId:crypto.randomUUID(),startedAt:new Date(+api.serverNow()-1000).toISOString(),device}});
+      const body=existing.clientRunId?existing:await native.prepareIntent({body:{clientRunId:crypto.randomUUID(),startedAt:new Date(+api.serverNow()-1000).toISOString(),device,...paceTargetBody(getSetup)}});
       const created=await api.request('/api/runs',{method:'POST',body});reserved=created.run;
       update(await native.start({run:created.run,serverTime:created.serverTime||api.serverNow().toISOString(),miles:profile.profile.preferredUnits==='mi',autoPause:getPrefs().autoPause===true,simulated}));
       if(debugBuild&&simulated)await native.debugFeed({mode:'walk'});

@@ -16,6 +16,8 @@ export function WorkoutPage() {
       <button type="button" className="text-link" onClick={() => setAbout(true)}>How recording works</button>
     </Card>
     <Section title="Your running">
+      <ListRow to="/workout/intervals" icon="timer" label="Interval workouts" subtitle="Build repeats by time or distance"/>
+      <ListRow to="/workout/routes" icon="route" label="Planned routes" subtitle="Sketch a route on the map, see the hexes it crosses"/>
       <ListRow to="/map" icon="layers" label="Territory map" subtitle="See what you hold and what is close"/>
       <ListRow to="/stats" icon="chart" label="Stats and badges" subtitle="Records, streaks and progress"/>
       <ListRow to="/recap" icon="share" label="Recap" subtitle="Your week and year as a shareable card"/>

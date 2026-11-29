@@ -84,6 +84,7 @@ export function SettingsPage() {
     </Section><Section title="Privacy & data">
       <ListRow to="/you/privacy" label="Privacy" value="Visibility and location"/>
       <ListRow to="/settings/notifications" label="Notifications" value="What you hear about"/>
+      <ListRow to="/settings/integrations" label="Integrations" value="Health Connect"/>
       <ListRow to="/settings/export" label="Export my data"/>
     </Section></nav>
     <RunSettings/>

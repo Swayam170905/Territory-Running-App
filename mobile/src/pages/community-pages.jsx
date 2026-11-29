@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { useAuth } from '../auth/context.jsx';
-import { Avatar, Button, Card, Chip, Dialog, Segmented, EmptyState, ErrorState, Icon, Section, Skeleton, StatGrid, StatTile, TextField, useToast } from '../ui/index.jsx';
+import { Avatar, Button, Card, Chip, Dialog, Segmented, EmptyState, ErrorState, Icon, ListRow, Section, Skeleton, StatGrid, StatTile, TextField, useToast } from '../ui/index.jsx';
 import { distanceLabel } from '../runs/format.js';
 import { useResource } from './use-resource.js';
 import { ActivityCard } from './feed-pages.jsx';
@@ -137,6 +137,7 @@ function TeamView({ team, onChange }) {
       <p>{team.memberCount} of {team.maxMembers} runners · you are {team.role === 'CAPTAIN' ? 'captain' : 'a member'}</p>
       <p className="team-code"><span className="small">Invite code</span><b className="invite-code">{team.inviteCode}</b></p>
       <Button variant="secondary" block onClick={copy}><Icon name="share" width="16" height="16"/>Copy invite code</Button></Card>
+    <Section><ListRow to="/community/team-territory" icon="layers" label="Team territory" subtitle="Hexes your team holds this season"/></Section>
     <Section title="Members">
       {members.phase === 'loading' && !members.value && <Skeleton shape="row" label="Loading members…"/>}
       {members.phase === 'error' && <ErrorState onRetry={members.reload}>{members.error}</ErrorState>}

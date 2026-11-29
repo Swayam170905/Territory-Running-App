@@ -43,6 +43,8 @@ Optional variables and safe defaults (all validated at startup):
 | `RUN_WRITE_LIMIT` | `1200` | run writes per account per 15 min |
 | `PROFILE_WRITE_LIMIT`, `EXPORT_REQUEST_LIMIT` | `30`, `3` | profile writes / data-export requests |
 | `KUDOS_WRITE_LIMIT`, `COMMENT_WRITE_LIMIT`, `REPORT_WRITE_LIMIT` | `120`, `30`, `10` | per account per 15 minutes: kudos give/remove, comment create/delete, content reports |
+| `FEATURE_READ_LIMIT` | `300` | per account per 15 min: `GET /territory/live-losses` (the Run screen polls every 30 s), `GET /teams/me/territory`, `GET /me/seasons*` |
+| `ROUTE_PLAN_LIMIT` | `60` | per account per 15 min: `POST /territory/route-plan` previews |
 | `POINT_RETENTION_DAYS` | `365` | raw GPS points kept before purge |
 | `SHUTDOWN_TIMEOUT_MS` | `10000` | grace period on SIGTERM (1000-120000) |
 | `REQUIRE_VERIFIED_EMAIL_FOR_RUNS` | `true` in production | `true` or `false` |

@@ -21,6 +21,7 @@ const { createNotificationHooks } = require('./notifications/social-hooks');
 const { createGoalsRouter } = require('./goals/routes');
 const { createGearRouter } = require('./gear/routes');
 const { createChallengesRouter } = require('./challenges/routes');
+const { createSeasonRouter } = require('./seasons/routes');
 const { createPushService } = require('./notifications/push');
 const { setPushScheduler } = require('./notifications/dispatch');
 const { createMailJobs, createMailer } = require('./auth/mailer');
@@ -95,6 +96,7 @@ function createApp({ prisma, config, exportDir, downloadDir = path.resolve(__dir
 app.use('/api',createGoalsRouter({prisma,config,clock}).router);
 app.use('/api',createGearRouter({prisma,config,clock}).router);
   app.use('/api',createChallengesRouter({prisma,config,clock}).router);
+  app.use('/api',createSeasonRouter({prisma,config,clock}).router);
 
   app.get('/api/health', async (_req, res) => {
     res.set('Cache-Control', 'no-store');

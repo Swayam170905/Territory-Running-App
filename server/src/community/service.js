@@ -122,6 +122,49 @@ function createCommunityService({prisma,clock=()=>new Date(),hooks={}}){
     return {teams:rows.map((r,i)=>({rank:i+1,id:r.id,name:r.name,colorHex:r.color_hex,hexes:r.hexes,members:r.members,isMine:r.id===mine?.teamId}))};
   });
 
+  // Team territory: cells a team's CURRENT members hold now that they claimed during the active season.
+  // Derived from hex_ownership joined to team_members at read time, so a runner who leaves takes their
+  // cells' credit with them immediately. Only members who appear on leaderboards count (as teamBoard).
+  const teamTerritory=req=>read(req,async(tx,user)=>{
+    const membership=await tx.teamMember.findUnique({where:{userId:user.id},select:{teamId:true,team:{select:{id:true,name:true,colorHex:true}}}});
+    if(!membership)fail(404,'NO_TEAM','You are not in a team.');
+    const now=clock(),season=await activeSeason(tx),team=membership.team;
+    const base={season:seasonDto(season,now),team:{id:team.id,name:team.name,colorHex:team.colorHex}};
+    if(!season)return {...base,team:{...base.team,hexes:0,rank:null},members:[],board:[]};
+    const board=await tx.$queryRaw`
+      WITH counted AS (
+        SELECT t.id, t.name, t.color_hex, count(h.h3_index)::int AS hexes, count(DISTINCT tm.user_id)::int AS members
+        FROM teams t JOIN team_members tm ON tm.team_id=t.id
+        JOIN user_privacy_settings p ON p.user_id=tm.user_id AND p.appear_on_leaderboards
+        JOIN users u ON u.id=tm.user_id AND u.deletion_at IS NULL AND u.suspended_at IS NULL
+        LEFT JOIN hex_ownership h ON h.owner_id=tm.user_id AND h.claimed_at>=${season.startsAt} AND h.claimed_at<${season.endsAt}
+        GROUP BY t.id)
+      SELECT id::text AS id, name, color_hex, hexes, members, RANK() OVER (ORDER BY hexes DESC)::int AS rank
+      FROM counted ORDER BY hexes DESC, name ASC, id ASC LIMIT ${MAX_PAGE}`;
+    let mine=board.find(r=>r.id===team.id);
+    if(!mine){
+      const [own]=await tx.$queryRaw`
+        SELECT count(h.h3_index)::int AS hexes FROM team_members tm
+        JOIN user_privacy_settings p ON p.user_id=tm.user_id AND p.appear_on_leaderboards
+        JOIN users u ON u.id=tm.user_id AND u.deletion_at IS NULL AND u.suspended_at IS NULL
+        LEFT JOIN hex_ownership h ON h.owner_id=tm.user_id AND h.claimed_at>=${season.startsAt} AND h.claimed_at<${season.endsAt}
+        WHERE tm.team_id=${team.id}::uuid`;
+      mine={hexes:own.hexes,rank:null};
+    }
+    const memberRows=await tx.$queryRaw`
+      SELECT u.id, u.display_name, u.avatar_id, u.avatar_color, u.deletion_at, u.suspended_at, p.profile_visibility, p.appear_on_leaderboards,
+        count(h.h3_index)::int AS hexes,
+        EXISTS(SELECT 1 FROM follows f WHERE f.follower_id=${user.id}::uuid AND f.followee_id=u.id AND f.status='ACCEPTED') AS is_follower_of,
+        ${blockedSql(user.id,Prisma.sql`u.id`)} AS blocked
+      FROM team_members tm JOIN users u ON u.id=tm.user_id AND u.deletion_at IS NULL AND u.suspended_at IS NULL
+      JOIN user_privacy_settings p ON p.user_id=u.id AND p.appear_on_leaderboards
+      LEFT JOIN hex_ownership h ON h.owner_id=u.id AND h.claimed_at>=${season.startsAt} AND h.claimed_at<${season.endsAt}
+      WHERE tm.team_id=${team.id}::uuid GROUP BY u.id, p.user_id ORDER BY hexes DESC, u.id ASC LIMIT ${MAX_TEAM_MEMBERS}`;
+    return {...base,team:{...base.team,hexes:mine.hexes,rank:mine.rank&&mine.hexes>0?mine.rank:null},
+      members:memberRows.map(r=>({hexes:r.hexes,isMe:r.id===user.id,...person(user,r,r.is_follower_of)})),
+      board:board.filter(r=>r.hexes>0).map(r=>({rank:r.rank,id:r.id,name:r.name,colorHex:r.color_hex,hexes:r.hexes,members:r.members,isMine:r.id===team.id}))};
+  });
+
   const currentSeason=req=>read(req,async(tx,user)=>{
     const now=clock(),season=await activeSeason(tx);
     const last=await tx.season.findFirst({where:{status:'ENDED'},orderBy:{endsAt:'desc'}});
@@ -369,7 +412,7 @@ function createCommunityService({prisma,clock=()=>new Date(),hooks={}}){
           runner:who.canOpen?who:{...who,displayName:'A runner'}};}),
       nextCursor:rows.length>q.limit?encode({t:last.started_at.toISOString(),id:last.run_id}):null};
   });
-  return {leaderboard,teamBoard,currentSeason,search,follow,unfollow,followers:relations('followers'),following:relations('following'),feed,requests,acceptRequest,declineRequest,
+  return {leaderboard,teamBoard,teamTerritory,currentSeason,search,follow,unfollow,followers:relations('followers'),following:relations('following'),feed,requests,acceptRequest,declineRequest,
     myTeam,createTeam,joinTeam,leaveTeam,removeMember,members,teamActivity};
 }
 module.exports={createCommunityService,MAX_TEAM_MEMBERS,MAX_FOLLOWING,MAX_PAGE};
