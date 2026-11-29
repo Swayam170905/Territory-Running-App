@@ -1908,6 +1908,7 @@ html[data-theme="light"] .live-run-panel {
   min-height: 100vh;
   background: var(--bg-primary);
   color: var(--text-primary);
+  overflow-x: hidden;
 }
 .dashboard-sidebar {
   width: 210px;
@@ -2058,8 +2059,9 @@ html[data-theme="light"] .sidebar-athlete-glow {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 14px;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 12px;
 }
 .welcome-title {
   font-size: 18px;
@@ -2074,7 +2076,8 @@ html[data-theme="light"] .sidebar-athlete-glow {
 .dashboard-top-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 .dashboard-search-wrap {
   position: relative;
@@ -2865,10 +2868,20 @@ html[data-theme="light"] .map-floating-legend {
     display: none;
   }
   .dashboard-main {
-    padding: 16px;
+    padding: 10px 12px;
+    max-width: 100%;
+    overflow-x: hidden;
   }
-  .dashboard-stats-grid {
-    grid-template-columns: 1fr;
+  .dashboard-search-wrap {
+    width: 100%;
+    order: 2;
+  }
+  .dashboard-location-pill-btn {
+    flex: 1;
+    min-width: 0;
+  }
+  .dashboard-map-canvas-container {
+    height: 250px;
   }
   .dashboard-bottom-grid {
     grid-template-columns: 1fr;
@@ -3543,16 +3556,13 @@ html[data-theme="light"] .osm-attribution {
   transition: all 150ms ease;
   border: none;
 }
-.btn-run-action.start {
+.btn-run-action.start,
+.btn-run-action.resume {
   background: var(--accent-lime);
   color: #070907;
 }
 .btn-run-action.pause {
   background: #f59e0b;
-  color: #070907;
-}
-.btn-run-action.resume {
-  background: var(--accent-lime);
   color: #070907;
 }
 .btn-run-action.stop {
@@ -3580,8 +3590,6 @@ html[data-theme="light"] .osm-attribution {
 /* Authentication Page */
 .auth-page-container {
   height: 100vh;
-  min-height: 100vh;
-  max-height: 100vh;
   overflow: hidden;
   background: var(--bg-primary);
   color: var(--text-primary);
@@ -3753,7 +3761,6 @@ html[data-theme="light"] .osm-attribution {
   color: var(--text-primary);
   font-size: 12px;
   height: 33px;
-  box-sizing: border-box;
 }
 .auth-form .form-input:focus {
   outline: none;
