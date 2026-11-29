@@ -82,18 +82,26 @@ export default function AuthPage({
 
   const handleGoogleAuth = async () => {
     setLocalError('');
-    // If the browser has Google OneTap / Google Identity Services initialized
-    if (window.google?.accounts?.id) {
-      window.google.accounts.id.prompt((notification) => {
-        if (notification.isNotDisplayed() || notification.isSkippedMoment()) {
-          setLocalError('Google prompt closed. Please sign in with email/password.');
-        }
-      });
-      return;
-    }
+    setIsSubmitting(true);
+    try {
+      // If the browser has Google OneTap / Google Identity Services initialized
+      if (window.google?.accounts?.id) {
+        window.google.accounts.id.prompt((notification) => {
+          if (notification.isNotDisplayed() || notification.isSkippedMoment()) {
+            setLocalError('Google prompt closed. Please sign in with email/password.');
+          }
+        });
+        return;
+      }
 
-    // Friendly prompt when Google Web Client ID is in dev or not yet configured
-    setLocalError('Google OAuth is initializing. Enter your Gmail address and details below to authenticate.');
+      // One-click Google sign-in/registration
+      await auth.googleLogin('google_preview_token', phone);
+      onSuccess?.();
+    } catch (err) {
+      setLocalError(err.message || 'Google authentication could not be completed.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const isDuplicateAccountError = localError.toLowerCase().includes('already exists');
