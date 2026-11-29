@@ -81,14 +81,16 @@ module.exports=({prisma,config})=>{
   assert.equal(lost.length,3);assert.equal(lost[2].title,LIVE_TITLE);assert.ok(f.scheduled.includes(lost[2].id));
   const text=JSON.stringify(await prisma.notification.findMany({where:{userId:a.user.id}}));
   assert.ok(!text.includes(b.user.displayName)&&!text.includes(b.user.id),'capturer is never named');
-  // Banner endpoint: counts and a region name only.
+  // Banner endpoint: counts, a region name and one of the runner's own lost cells (for the mini-map).
   const live=await f.call(a,'get',`/api/territory/live-losses?since=${encodeURIComponent(since)}`);
   assert.equal(live.status,200,JSON.stringify(live.body));
   const total=await prisma.runHex.count({where:{prevOwnerId:a.user.id,outcome:'CAPTURED'}});
   assert.equal(live.body.lost,total);assert.ok(total>=6);assert.equal(live.body.muted,false);assert.equal(typeof live.body.region,'string');
-  assert.deepEqual(Object.keys(live.body).sort(),['latestAt','lost','muted','region','serverTime','since']);
+  assert.deepEqual(Object.keys(live.body).sort(),['cell','latestAt','lost','muted','region','serverTime','since']);
+  const lostCells=(await prisma.runHex.findMany({where:{prevOwnerId:a.user.id,outcome:'CAPTURED'},select:{h3Index:true}})).map(r=>BigInt(r.h3Index).toString(16));
+  assert.match(live.body.cell,/^[0-9a-f]{15}$/);assert.ok(lostCells.includes(live.body.cell),'cell is one of the runner\'s lost hexes');
   assert.ok(!JSON.stringify(live.body).includes(b.user.id));
-  const none=await f.call(b,'get',`/api/territory/live-losses?since=${encodeURIComponent(since)}`);assert.equal(none.body.lost,0);assert.equal(none.body.region,null);
+  const none=await f.call(b,'get',`/api/territory/live-losses?since=${encodeURIComponent(since)}`);assert.equal(none.body.lost,0);assert.equal(none.body.region,null);assert.equal(none.body.cell,null);
  });
  test('LIVE-02 no live ping when not recording, preference off silences it, endpoint validates and authenticates',async t=>{
   const f=await fixture(t),a=await f.signup(),b=await f.signup(),r1=origin(),r2={lat:r1.lat+.01,lng:r1.lng};

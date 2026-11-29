@@ -13,7 +13,7 @@ export const TABS = [
 ];
 const TITLES = { '/': 'Territory Run', '/welcome': 'Territory Run', '/home': 'Territory Run', '/workout': 'Workout', '/workout/intervals': 'Interval workouts', '/workout/intervals/new': 'New workout', '/workout/routes': 'Planned routes', '/seasons': 'Season cards', '/community/team-territory': 'Team territory', '/settings/integrations': 'Integrations', '/community': 'Community', '/run': 'Run', '/map': 'Territory map', '/notifications': 'Notifications', '/run/history': 'Run history', '/recap': 'Recap', '/goals': 'Goals', '/you/gear': 'Gear', '/run/summary': 'Run summary', '/you': 'You', '/you/privacy': 'Privacy', '/you/consent': 'Consent',
   '/settings': 'Settings', '/settings/methods': 'Sign-in methods', '/settings/sessions': 'Active sessions',
-  '/settings/password': 'Password', '/settings/export': 'Export data', '/settings/delete': 'Delete account', '/settings/notifications': 'Notifications',
+  '/settings/password': 'Password', '/settings/export': 'Export data', '/settings/delete': 'Delete account', '/settings/notifications': 'Notifications', '/settings/sounds': 'Sounds and haptics',
   '/stats': 'Stats', '/community/requests': 'Follow requests', '/you/privacy/blocked': 'Blocked runners', '/you/privacy/home': 'Home area',
   '/login': 'Log in', '/signup': 'Create account', '/forgot': 'Password help', '/reset': 'Reset password', '/verify': 'Email verification' };
 // Signed-in back never returns to an auth screen (it would redirect to Home and loop).

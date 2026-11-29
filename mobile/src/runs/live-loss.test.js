@@ -57,3 +57,16 @@ it('LIVELOSS-RESTORE survives an app restart for the same run, resets for a new 
   other.stop(); release({ lost: 9, region: 'Z' });
   expect(await pending).toBe('stale'); expect(other.getSnapshot().banner).toBeNull();
 });
+
+it('keeps the lost cell for the overtake mini-map, across a restart, and clears it once shown', () => {
+  const mem = new Map(), storage = { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v), removeItem: k => mem.delete(k) };
+  let t = 5_000_000; const w = createLiveLossWatcher({ storage, now: () => t });
+  w.start('r9', '2026-11-29T06:00:00.000Z');
+  expect(w.apply({ lost: 2, region: 'A', cell: '8b1f1d48906cfff' })).toBe(true);
+  expect(w.getSnapshot().banner.cell).toBe('8b1f1d48906cfff'); expect(w.getSnapshot().cell).toBeNull();
+  w.dismiss(); t += 1000; w.apply({ lost: 1, cell: '8b1f1d48906dfff' });
+  expect(w.getSnapshot().cell).toBe('8b1f1d48906dfff');
+  const again = createLiveLossWatcher({ storage, now: () => t + BANNER_GAP_MS }); again.start('r9', '2026-11-29T06:00:00.000Z');
+  expect(again.getSnapshot().cell).toBe('8b1f1d48906dfff');
+  expect(again.apply({ lost: 0, cell: 42 })).toBe(true); expect(again.getSnapshot().banner.cell).toBe('8b1f1d48906dfff');
+});

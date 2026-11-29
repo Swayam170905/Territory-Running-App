@@ -182,8 +182,11 @@ export function Section({ title, aside, plain = false, className = '', children 
   return <section className={`ui-section ${plain ? 'ui-section--plain' : ''} ${className}`.replace(/\s+/g, ' ').trim()}>
     {title && <h2 className="ui-section-title">{title}{aside && <span>{aside}</span>}</h2>}<div className="ui-section-body">{children}</div></section>;
 }
-function Modal({ title, children, onClose, sheet = false }) {
-  const titleId = useId(), panel = useRef(null), closeRef = useRef(onClose);
+// One overlay layer: joins the back-button stack (closeTopOverlay), makes the app behind inert, moves focus in
+// ([data-autofocus] first, else the first control) and back out on close, traps Tab and closes on Escape.
+// Shared by Sheet/Dialog and the celebration takeover.
+export function useOverlay(panel, onClose) {
+  const closeRef = useRef(onClose);
   closeRef.current = onClose;
   useEffect(() => {
     const previous = document.activeElement, close = () => closeRef.current();
@@ -210,7 +213,11 @@ function Modal({ title, children, onClose, sheet = false }) {
       const shell = document.querySelector('.app-shell'); if (shell) shell.inert = overlays.length > 0;
       if (!overlays.length || previous?.isConnected) previous?.focus?.();
     };
-  }, []);
+  }, [panel]);
+}
+function Modal({ title, children, onClose, sheet = false }) {
+  const titleId = useId(), panel = useRef(null);
+  useOverlay(panel, onClose);
   // Drag-to-dismiss on the grabber: only transform changes while dragging; release past 96 px closes.
   const drag = useRef(null);
   const dragProps = !sheet ? {} : {

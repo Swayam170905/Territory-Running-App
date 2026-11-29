@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { HAPTICS, haptic, hapticPattern } from './haptics.js';
+import { writeFeedbackPrefs } from './feedback-prefs.js';
 import { checkNamedTokens, emberOnButtons, scanText } from '../../scripts/check-palette.mjs';
 
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
@@ -91,14 +92,23 @@ describe('motion tokens (motion.css)', () => {
 
 describe('haptic tokens (haptics.js)', () => {
   afterEach(() => { delete navigator.vibrate; vi.unstubAllGlobals(); });
-  it('maps light, medium, success and warning; confirm is an alias of success', () => {
-    expect(Object.keys(HAPTICS)).toEqual(['light', 'medium', 'success', 'warning']);
+  it('maps light, medium, success, warning and the overtake thwump; confirm is an alias of success', () => {
+    expect(Object.keys(HAPTICS)).toEqual(['light', 'medium', 'success', 'warning', 'thwump']);
     expect(hapticPattern('confirm')).toEqual(HAPTICS.success); expect(hapticPattern('nope')).toBe(HAPTICS.light);
   });
   it('wraps navigator.vibrate and never throws', () => {
     const vibrate = vi.fn(() => true); Object.defineProperty(navigator, 'vibrate', { value: vibrate, configurable: true });
     expect(haptic('warning')).toBe(true); expect(vibrate).toHaveBeenCalledWith(HAPTICS.warning);
     vibrate.mockImplementation(() => { throw new Error('denied'); }); expect(haptic('medium')).toBe(false);
+  });
+  it('the Haptic feedback switch turns every haptic off', () => {
+    const vibrate = vi.fn(() => true); Object.defineProperty(navigator, 'vibrate', { value: vibrate, configurable: true });
+    const store = new Map(); vi.stubGlobal('localStorage', { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) });
+    expect(haptic('thwump')).toBe(true); expect(vibrate).toHaveBeenLastCalledWith([32, 50, 14]);
+    writeFeedbackPrefs({ haptics: false }); vibrate.mockClear();
+    for (const kind of Object.keys(HAPTICS)) expect(haptic(kind)).toBe(false);
+    expect(vibrate).not.toHaveBeenCalled();
+    writeFeedbackPrefs({ haptics: true }); expect(haptic('light')).toBe(true);
   });
   it('is a no-op without vibration support or under reduced motion', () => {
     expect(haptic('light')).toBe(false);

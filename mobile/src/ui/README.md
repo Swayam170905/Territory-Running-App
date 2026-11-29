@@ -27,7 +27,7 @@ only read them; never hardcode colour or spacing in a component.
 | Layout | `--gutter` 20 (16 under 350 px), `--header-h` 56, `--touch` 48 (minimum target), `--focus` (ochre, one focus ring everywhere) |
 | Type | `--fs-display-1/2` 40/32, `--fs-title-1/2` 24/20 (all capped near 130%), `--fs-body` 16, `--fs-body-2` 14, `--fs-caption` 12, `--fs-hero` (the one hero figure), with `--lh-*`; `--font-display` (Condensed), `--font-body`. Old names alias the scale |
 | Motion | `motion.css`: `--dur-1..5` 120/180/240/320/480 ms (0 under reduced motion), `--ease-standard/decelerate/accelerate`; `--motion-*`, `--ease-enter/exit` are aliases |
-| Haptics | `haptics.js`: `HAPTICS` light/medium/success/warning, `haptic(kind)` |
+| Haptics | `haptics.js`: `HAPTICS` light/medium/success/warning/thwump, `haptic(kind)`; silent when Settings > Sounds and haptics > Haptic feedback is off (`feedback-prefs.js`) |
 
 Flat fills only: no gradients, glow or neon; elevation comes from borders and
 surface tint, with shadow only on sheets, dialogs and toasts. Semantic colour is
@@ -78,6 +78,7 @@ hidden from accessibility; every icon-only control has a text name.
 | ListRow | `<ListRow to="/you/privacy" label="Privacy" subtitle="…" value="Only me"/>` | 56 px+, link/button, `icon`/`leading` node, `subtitle`, `value`/`trailing`, chevron unless `chevron={false}` |
 | Section | `<Section title="Account">rows</Section>` / `<Section plain title="This week" aside="4 km">…</Section>` | default: small label above a raised list surface, rows bleed to the edge with inset dividers. `plain`: headline title, no surface, for content blocks (charts, feeds, badge grids). `aside`: short text right of the title |
 | Sheet | `<Sheet title="Choose your hex" onClose={close}>…</Sheet>` | scrim, 220ms entrance, close button, Escape/system back, focus trap/restore; grabber with drag-to-dismiss (transform only, closes past 96 px), max 85% height |
+| useOverlay | `useOverlay(panelRef, onClose)` | the overlay rules Sheet and Dialog use (back stack, inert app, focus in and out, Tab trap, Escape); for custom full-screen layers such as the celebration takeover |
 | Dialog | `<Dialog title="Discard?" onClose={close}>…</Dialog>` | accessible title and modal role; always a visible Close button; closes with back, Escape and a backdrop tap; same focus rules |
 | Toast | `<Success>Profile saved.</Success>` | one app-level message, replacement rather than stacking, dismiss, 4s lifetime; no success banner |
 | InlineNotice | `<InlineNotice error action="Retry" onAction={retry}>Offline.</InlineNotice>` | one compact message, optional action/dismiss; wraps important text instead of truncating; no thick border |

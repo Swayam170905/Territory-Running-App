@@ -5,6 +5,7 @@ import {haptic} from '../ui/haptics.js';
 import {useResource} from '../pages/use-resource.js';
 import {distanceLabel,timeLabel,paceLabel} from '../runs/format.js';
 import {barGeometry,bucketLabel} from './chart.js';
+import {celebrations,personalBestEvent} from '../celebrate/manager.js';
 
 export function useUnits(){const {auth}=useAuth(),[units,setUnits]=useState('km');useEffect(()=>{let live=true;auth.api.request('/api/me/profile').then(d=>{if(live&&['km','mi'].includes(d.profile.preferredUnits))setUnits(d.profile.preferredUnits);}).catch(()=>{});return()=>{live=false;};},[auth]);return units;}
 const RANGES=[['week','7 days'],['month','30 days'],['year','12 months']];
@@ -61,10 +62,11 @@ export function recordLine(rec,units){
   return `${rec.first?label.replace('Fastest','First'):label}: ${paceLabel(rec.distanceM,rec.durationS,units)}`;
 }
 // Quiet by design: a failed or offline lookup shows nothing, because the run summary is already saved.
-export function NewRecordsMoment({runId,units}){
+// A true best (not a first run of that length) also asks for the personal-best takeover, which owns the haptic.
+export function NewRecordsMoment({runId,units,manager=celebrations}){
   const {auth}=useAuth(),load=useCallback(()=>auth.api.request(`/api/me/stats/run-records/${runId}`),[auth,runId]),data=useResource(load),list=data.value?.records;
   const lines=(list||[]).map(r=>recordLine(r,units)).filter(Boolean),has=lines.length>0;
-  useEffect(()=>{if(has)haptic('success');},[has]);
+  useEffect(()=>{if(!has)return;const event=personalBestEvent(runId,list);if(event)manager.request({...event,units});else haptic('success');},[has,runId,list,units,manager]);
   if(!has)return null;
   return <section className="record-moment" aria-label="New personal record"><h2>{lines.length>1?'New personal records':'New personal record'}</h2><ul>{lines.map(l=><li key={l}>{l}</li>)}</ul></section>;
 }

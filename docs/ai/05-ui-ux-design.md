@@ -67,6 +67,7 @@ No neon or "volt" colours anywhere in `mobile/`: no lime/chartreuse (hue about 6
 - Lists never repeat primary buttons: row actions (Follow, Remove, Revoke) are secondary or ghost, size sm.
 - Bottom tab bar: 5 tabs (Home, Workout, Community, Settings, You), icon + 12 px label, active = pine icon on an accent-dim pill + full-ink label, unread count on Home, hit area >= 48.
 - Bottom sheet: grabber, drag-to-dismiss, scrim, focus trap, max 85% height, slides up (surface-enter).
+- Celebration takeover (`celebrate/Cinematic.jsx`): full screen on `--bg` with an accent (hexes) or Ember (personal best, season) glow, Condensed hero figure, Share (primary, focused first), Close (ghost), "Tap anywhere to close". The personal-best ribbon is the one place uppercase is allowed (CSS `text-transform`, the text itself stays sentence case for screen readers). Shares the Sheet/Dialog overlay rules through `useOverlay`.
 - Dialog: only for destructive/irreversible confirmations; sheet otherwise. Both always show a Close button and close with system back, Escape and a backdrop tap. Toast: top-safe, auto-dismiss 4 s, one at a time, never blocks.
 - Skeleton: matches the final layout, subtle shimmer (06). Empty state: simple SVG, one line what, one line why, one action. Error state: icon, plain sentence, Retry.
 - Banner: offline / syncing / limited GPS, sticky below top bar, calm colours.
@@ -80,7 +81,7 @@ No neon or "volt" colours anywhere in `mobile/`: no lime/chartreuse (hue about 6
 - Community: segmented (Leaderboard | Teams | Runners), period chips, rank rows with avatar, you-row pinned; team card with join code for members; feed items compact.
 - Stats: period chips, simple SVG bar chart, records list, achievements grid with locked/unlocked states.
 - Notifications: grouped by day, unread accent dot, swipe/tap to read, read-all in header.
-- Profile (You): avatar, name, stats row, privacy summary, badges. Settings: grouped lists (Account, Privacy & data, App), destructive actions last and separated.
+- Profile (You): avatar, name, stats row, privacy summary, badges. Settings: grouped lists (Account, Privacy & data with Sounds and haptics: Celebration sounds and Haptic feedback switches, both on by default, App), destructive actions last and separated.
 
 ## Microcopy
 Short, active, human, second person. Verbs on buttons ("Start run", "Save changes"). Errors: what happened + what to do ("Couldn't reach the server. Check your connection and try again."). No jargon (say "territory" or "area", not "H3 cell"), no blame, no exclamation spam, no emoji in system text. Units follow user setting; default km and min/km. Numbers localised, tabular.

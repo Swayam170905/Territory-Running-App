@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useState, useSyncExternalStore } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useAuth } from '../auth/context.jsx';
 import { friendlyMessage } from '../auth/errors.js';
@@ -8,6 +8,7 @@ import { GoogleButton } from './auth-pages.jsx';
 import { useResource } from './use-resource.js';
 import { Avatar, Button, Dialog, EmptyState, ErrorState, ListRow, Section, SegmentedControl, Skeleton, Switch } from '../ui/index.jsx';
 import { saveRunPrefs } from '../runs/prefs.js';
+import { FEEDBACK_KEY, readFeedbackPrefs, subscribeFeedbackPrefs, writeFeedbackPrefs } from '../ui/feedback-prefs.js';
 import { voiceAvailable } from '../runs/live.js';
 import { useRunPrefs } from '../runs/live-effects.jsx';
 import { readTheme, saveTheme } from '../platform/theme.js';
@@ -84,6 +85,7 @@ export function SettingsPage() {
     </Section><Section title="Privacy & data">
       <ListRow to="/you/privacy" label="Privacy" value="Visibility and location"/>
       <ListRow to="/settings/notifications" label="Notifications" value="What you hear about"/>
+      <ListRow to="/settings/sounds" label="Sounds and haptics" value="Celebrations, vibration"/>
       <ListRow to="/settings/integrations" label="Integrations" value="Health Connect"/>
       <ListRow to="/settings/export" label="Export my data"/>
     </Section></nav>
@@ -92,6 +94,23 @@ export function SettingsPage() {
     <SignOutControl/>
     <Section title="Danger zone" className="danger">
       <ListRow to="/settings/delete" label="Delete account" value="Permanent"/>
+    </Section>
+  </section>;
+}
+
+// Settings > Sounds and haptics. Per-device switches read by the celebration sounds and by every haptic.
+const feedbackSnapshot = () => { try { return globalThis.localStorage?.getItem(FEEDBACK_KEY) || ''; } catch { return ''; } };
+export function SoundsHapticsPage() {
+  useSyncExternalStore(subscribeFeedbackPrefs, feedbackSnapshot);
+  const prefs = readFeedbackPrefs();
+  return <section><h1>Sounds and haptics</h1>
+    <Section title="Celebrations">
+      <Switch label="Celebration sounds" checked={prefs.sounds} onChange={event => writeFeedbackPrefs({ sounds: event.target.checked })}/>
+      <p className="small">A short sound when you capture hexes, set a personal best or a season ends. Never during a run, never over music, and off when your phone asks for reduced motion.</p>
+    </Section>
+    <Section title="Vibration">
+      <Switch label="Haptic feedback" checked={prefs.haptics} onChange={event => writeFeedbackPrefs({ haptics: event.target.checked })}/>
+      <p className="small">Light taps for buttons, celebrations and when a hex is taken from you during a run.</p>
     </Section>
   </section>;
 }

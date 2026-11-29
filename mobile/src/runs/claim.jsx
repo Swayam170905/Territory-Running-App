@@ -1,15 +1,18 @@
-import {useCallback} from 'react';
+import {useCallback,useEffect} from 'react';
 import {useAuth} from '../auth/context.jsx';
 import {useResource} from '../pages/use-resource.js';
 import {ErrorState,Hero,InlineNotice,Skeleton,StatGrid,StatTile} from '../ui/index.jsx';
 import {CountUp} from '../ui/motion.jsx';
 import {claimTiles,flagText,nextStepText,verdictText} from './format.js';
+import {celebrations,hexCaptureEvent} from '../celebrate/manager.js';
 
 // Server-validated territory outcome for one finished run. Counts come from
 // GET /api/runs/:id/claim, which derives them from run_hexes/hex_ownership.
-// title (run summary only) puts the page h1 and the "+N hexes" figure in the shared Hero.
-export function ClaimResult({runId,title}){
+// title (run summary only) puts the page h1 and the "+N hexes" figure in the shared Hero, and asks for the
+// hex-capture takeover once per run (never for a run that claimed nothing).
+export function ClaimResult({runId,title,manager=celebrations}){
  const {auth}=useAuth(),load=useCallback(()=>auth.api.request(`/api/runs/${runId}/claim`),[auth,runId]),data=useResource(load),result=data.value;
+ useEffect(()=>{const event=title&&hexCaptureEvent(runId,result);if(event)manager.request(event);},[title,runId,result,manager]);
  const hero=(children,lead)=>title?<Hero title={title} tone="accent" lead={lead}>{children}</Hero>:children;
  if(data.phase==='loading'&&!result)return hero(<Skeleton label="Checking your territory…"/>);
  if(data.phase==='error'&&!result)return hero(<ErrorState onRetry={data.reload}>{data.error}</ErrorState>);

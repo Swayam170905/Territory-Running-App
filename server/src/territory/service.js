@@ -81,7 +81,8 @@ function createTerritoryService({prisma}){
         AND rh.prev_owner_id=${user.id}::uuid AND rh.outcome='CAPTURED' AND rh.created_at>${from}`;
     const prefs=await tx.notificationPreference.findUnique({where:{userId:user.id},select:{hexLost:true}});
     const region=row.lost?await regionOfHex(tx,row.cell):null;
-    return {lost:row.lost,region:region?.name||null,latestAt:row.latest||null,since:from,serverTime:now,muted:prefs?.hexLost===false};
+    // cell: one of the runner's own lost hexes (lowest index) for the Run screen mini-map; never the capturer.
+    return {lost:row.lost,region:region?.name||null,cell:row.lost?toCell(row.cell):null,latestAt:row.latest||null,since:from,serverTime:now,muted:prefs?.hexLost===false};
   });
   // Straight-line planner: the ordered cell chain plus whether each cell is yours, another runner's, free or
   // restricted right now (owners are never named; the map already shows the same status to any runner).

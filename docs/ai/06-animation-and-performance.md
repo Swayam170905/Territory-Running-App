@@ -12,17 +12,22 @@ Durations `--dur-1..5` = 120 / 180 / 240 / 320 / 480 ms (press; fade and tab; co
 - Lists: first-load stagger max 6 items x 30 ms; later updates no animation. Skeleton shimmer 1.2 s linear, opacity-only gradient on a pseudo element, paused when offscreen.
 - Numbers: count-up for hero values (run result hexes, weekly distance) 600-800 ms with tabular nums; live run numbers update without animation (no jitter).
 - Territory moments: claimed hexes fade in on the map (hex-fill 300 ms, staggered by distance up to 400 ms total); "+N hexes" pops with a small scale 0.9->1 and settles; lost-hex notice is calm (no alarm motion).
-- Badge earned / personal best: one-shot celebration (icon scale + soft ring pulse, <= 1.2 s), shown once per event, skippable by tap, plus light haptic. No confetti libraries.
+- Badge earned: one-shot celebration (icon scale + soft ring pulse, <= 1.2 s), shown once per event, skippable by tap, plus light haptic. No confetti libraries.
+- Signature moments (cinematics pass 2026-11-29, `mobile/src/celebrate/`): three full-screen takeovers whose sequence runs 3 s and then holds its end state until dismissed (tap anywhere outside the buttons, Close, Escape, system back), each shown once per phone (`tr.celebrations.seen`), Share focused first, one announcement for screen readers. Hex capture on Run summary (route thumbnail, hexes 120 ms apart for the first 30 then the rest snap in, "+N hexes" counts up, whoosh, light haptic on the first hex and medium at the end; zero hexes = no takeover). Personal best (a record the run beat, never a first: ribbon drops in, Ember figure, chime, success haptic). Season end (newest unseen SEASON_ENDED notification on app open: badge card with rank and territory held, swell, success haptic). Celebration code and the sound engine are lazy chunks loaded only when a moment fires.
+- Live overtake pulse: when the live-loss banner fires, a hex mini-map under it marks the lost cell in Ember, three soft pulses in 1.2 s, one `thwump` haptic, never a sound.
 - Buttons: loading = inline spinner (CSS rotate) keeping width; success tick fades in 150 ms.
 - Hold-to-finish control: conic progress ring fills in 1 s; releasing early reverses 150 ms.
 - Offline/sync banner: slide down 200 ms, auto-hide after reconnect.
 - Pull-to-refresh only where data refreshes server-side (Home, Community, History); native-feeling resistance, spinner under 400 ms feedback.
 
 ## Reduced motion
-Under `prefers-reduced-motion: reduce`: remove translate/scale, keep opacity fades <= 150 ms, no count-up (show final value), no shimmer (static tint), no stagger.
+Under `prefers-reduced-motion: reduce`: remove translate/scale, keep opacity fades <= 150 ms, no count-up (show final value), no shimmer (static tint), no stagger. Celebration takeovers show their end state at once with no sound; the overtake cell shows Ember without pulsing.
 
 ## Haptics
-`mobile/src/ui/haptics.js`: tokens `light`, `medium`, `success`, `warning` (`HAPTICS`) and one util `haptic(kind)` wrapping `navigator.vibrate`; a silent no-op without the VIBRATE permission (owner decision), under reduced motion and on failure. Primary Button gives `light`; hold-to-finish, goal reached and new records give `success`. Never on scroll or taps in lists.
+`mobile/src/ui/haptics.js`: tokens `light`, `medium`, `success`, `warning`, `thwump` (overtake pulse) (`HAPTICS`) and one util `haptic(kind)` wrapping `navigator.vibrate`; a silent no-op without the VIBRATE permission (owner decision), under reduced motion and on failure. Every haptic is also off when Settings > Sounds and haptics > Haptic feedback is off (`ui/feedback-prefs.js`). Primary Button gives `light`; hold-to-finish, goal reached and new records give `success`. Never on scroll or taps in lists.
+
+## Sound
+Three bundled cues, `mobile/public/sounds/{whoosh,chime,swell}.wav` (16 kHz mono 16-bit PCM, each < 24 000 bytes and < 1 s), synthesised by `mobile/scripts/build-sounds.mjs` on every build (`prebuild`; maths documented at the top of the script). `celebrate/sound.js` plays them through one AudioContext, only for the three moments, and never when Celebration sounds is off, under reduced motion, while a run records, or while other media is playing (`navigator.mediaSession.playbackState`, the only Do Not Disturb hint the web has). No music, no stock sounds.
 
 ## Performance budgets
 - Mobile main JS <= 100 kB gzip (was ~92 kB); each route chunk <= 40 kB gzip; Leaflet and h3-js load only on /map and run detail (lazy); CSS <= 30 kB gzip; fonts <= 80 kB total (bundled Barlow and Barlow Condensed, only used weights, latin subset).

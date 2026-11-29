@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useSyncExternalStore } from 'react';
+import { lazy, Suspense, useContext, useEffect, useRef, useSyncExternalStore } from 'react';
 import { useNavigate } from 'react-router';
 import { AuthContext } from '../auth/context.jsx';
 import { useRecorder } from './context.jsx';
@@ -12,6 +12,7 @@ import { createPaceCoach, formatPace, paceCueText } from './pace.js';
 import { liveLossWatcher, lossText, INTERVAL_MS } from './live-loss.js';
 import { findWorkout } from '../workouts/store.js';
 import { findRoute } from '../routes/store.js';
+const OvertakePulse = lazy(() => import('../celebrate/pulse.jsx'));
 import { FINISHED_CUE, formatDistance, formatDuration, stepCue, stepLabel } from '../workouts/model.js';
 import { trackerProgress } from '../workouts/engine.js';
 import { syncFinishedRun } from '../health/health-connect.js';
@@ -136,12 +137,13 @@ export function PaceTargetChip({ plans = planStore }) {
 }
 
 // "N hexes just lost in <region>" with a tap to the map. At most one new banner a minute (live-loss.js).
+// With the lost cell known, the overtake pulse (lazy chunk) marks it on a mini-map: Ember, 1.2 s, a thwump haptic.
 export function LiveLossBanner({ watcher = liveLossWatcher }) {
   const navigate = useNavigate(), s = useSyncExternalStore(watcher.subscribe, watcher.getSnapshot);
   if (!s.banner) return null;
-  return <Banner className="live-loss-banner" tone="warn" action="View map" onAction={() => { watcher.dismiss(); navigate('/map'); }} onDismiss={() => watcher.dismiss()}>
+  return <div className="live-loss"><Banner className="live-loss-banner" tone="warn" action="View map" onAction={() => { watcher.dismiss(); navigate('/map'); }} onDismiss={() => watcher.dismiss()}>
     {lossText(s.banner)}
-  </Banner>;
+  </Banner>{s.banner.cell && <Suspense fallback={null}><OvertakePulse key={s.banner.at} cell={s.banner.cell}/></Suspense>}</div>;
 }
 
 export function PlannedRouteRow({ plans = planStore }) {

@@ -1,4 +1,6 @@
 import { cellToBoundary } from 'h3-js';
+// Re-exported so every h3-js user shares this lazy chunk (the celebration trail and overtake mini-map).
+export { cellToBoundary, gridDisk, gridPathCells, isValidCell, latLngToCell } from 'h3-js';
 
 export const MIN_ZOOM = 15;
 export const MAX_SPAN_DEG = 0.1;

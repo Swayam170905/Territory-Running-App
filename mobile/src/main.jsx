@@ -30,11 +30,14 @@ export const auth = createAuthController({ origin: import.meta.env.VITE_API_URL 
   storage, pending, fetchImpl:createNativeFetch(), google: createGoogleAdapter(), clearCaches:async()=>{await exportShare.cleanup();if(globalThis.caches)for(const key of await caches.keys())await caches.delete(key);} });
 const recorder=createRecordingController({api:auth.api,native:createRunAdapter(),getAuth:auth.getSnapshot,keepCopy:data=>exportShare.send(data)});
 pending.register('run-recorder',recorder.source);
+// Celebration sounds stay silent while a run records (feedback-prefs.js).
+setRunActiveProbe(()=>['ACTIVE','PAUSED'].includes(recorder.getSnapshot().state));
 exportShare.cleanup().catch(()=>{ /* Export screen reports and retries cleanup before sharing. */ });
 const downloadUrl = import.meta.env.VITE_DOWNLOAD_URL || 'http://localhost:5173/#download';
 
 // Initialize push notifications service with auth controller
 import { setAuthController } from './notifications/service.js';
+import { setRunActiveProbe } from './ui/feedback-prefs.js';
 setAuthController(auth);
 
 // Only render in browser (not in tests)

@@ -13,6 +13,8 @@ const PendingNotice = lazy(() => import('./ui/PendingNotice.jsx').then(m => ({ d
 const FirstRunIntro = lazy(() => import('./ui/FirstRunIntro.jsx').then(m => ({ default: m.FirstRunIntro })));
 import { firstScreenReady } from './platform/splash.js';
 import { isPushAvailable } from './notifications/push.js';
+const CelebrationHost = lazy(() => import('./celebrate/host.jsx'));
+const SoundsHapticsPage=lazy(()=>import('./pages/settings-pages.jsx').then(m=>({default:m.SoundsHapticsPage})));
 const PushPermissionExplainerHost = lazy(() => import('./notifications/PermissionExplainer.jsx').then(m => ({ default: m.PushPermissionExplainerHost })));
 const StatsPage=lazy(()=>import('./stats/pages.jsx').then(m=>({default:m.StatsPage})));
 const GearPage=lazy(()=>import('./gear/pages.jsx').then(m=>({default:m.GearPage})));
@@ -109,7 +111,7 @@ function AppContent({ downloadUrl, nativeWatch = watchNativeAuth }) {
     <Route path="/reset" element={<ResetPage key={generation} link={link} clearLink={clearLink} />} /><Route path="/verify" element={<VerifyPage key={generation} link={link} clearLink={clearLink} />} />
     <Route path="/run" element={<Protected><RunPage/></Protected>}/><Route path="/run/summary" element={<Protected><RunSummaryPage/></Protected>}/><Route path="/run/history" element={<Protected><RunHistoryPage/></Protected>}/><Route path="/run/history/:id" element={<Protected><RunDetailPage/></Protected>}/>
     <Route path="/notifications" element={<Protected><NotificationsPage/></Protected>}/>
-      <Route path="/settings/notifications" element={<Protected><NotificationSettingsPage/></Protected>}/><Route path="/settings/integrations" element={<Protected><IntegrationsPage/></Protected>}/>
+      <Route path="/settings/notifications" element={<Protected><NotificationSettingsPage/></Protected>}/><Route path="/settings/sounds" element={<Protected><SoundsHapticsPage/></Protected>}/><Route path="/settings/integrations" element={<Protected><IntegrationsPage/></Protected>}/>
     <Route path="/stats" element={<Protected><StatsPage/></Protected>}/><Route path="/recap" element={<Protected><RecapPage/></Protected>}/><Route path="/seasons" element={<Protected><SeasonsPage/></Protected>}/><Route path="/season/:id" element={<Protected><SeasonResultPage/></Protected>}/><Route path="/goals" element={<Protected><GoalsPage/></Protected>}/><Route path="/you/gear" element={<Protected><GearPage/></Protected>}/>
     <Route path="/map" element={<Protected><TerritoryMapPage/></Protected>}/>
     <Route path="/home" element={<Protected><HomePage /></Protected>} />
@@ -140,6 +142,7 @@ function AppContent({ downloadUrl, nativeWatch = watchNativeAuth }) {
             {location.pathname !== '/' && location.pathname !== '/welcome' && <Suspense fallback={null}><PendingNotice/></Suspense>}
             {location.pathname === '/home' && <Suspense fallback={null}><FirstRunIntro/></Suspense>}
             {state.status === 'authenticated' && isPushAvailable() && <Suspense fallback={null}><PushPermissionExplainerHost/></Suspense>}
+            {state.status === 'authenticated' && <Suspense fallback={null}><CelebrationHost api={auth.api}/></Suspense>}
           </>}
   </Shell></UnreadProvider>;
 }

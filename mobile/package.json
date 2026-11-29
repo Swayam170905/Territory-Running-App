@@ -8,7 +8,9 @@
   },
   "scripts": {
     "dev": "vite --host 127.0.0.1",
+    "prebuild": "node scripts/build-sounds.mjs",
     "build": "vite build",
+    "sounds:build": "node scripts/build-sounds.mjs",
     "test": "vitest run",
     "lint": "eslint .",
     "apk:debug": "TERRITORY_DEBUG_BUILD=true bash ../scripts/apk-debug.sh",
