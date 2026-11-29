@@ -241,17 +241,6 @@ html[data-theme="light"] .toggle-icon.active {
     display: flex;
   }
 }
-.topbar-links a {
-  font: 600 13px/1 var(--font-heading);
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--tactical-recon);
-  text-decoration: none;
-  transition: color 150ms;
-}
-.topbar-links a:hover {
-  color: var(--tactical-primary);
-}
 
 .topbar-inner {
   min-height: 56px;
@@ -445,22 +434,25 @@ h1 > span:last-child {
   padding-block: 96px 104px;
 }
 .section-intro {
-  grid-column: 1 / 5;
+  grid-column: 1 / 6;
+  padding-right: 16px;
 }
 .section-intro h2 {
-  margin-top: 26px;
+  margin-top: 24px;
+  font-size: clamp(28px, 3.2vw, 42px);
+  line-height: 1.05;
 }
 .section-intro > p:not(.eyebrow) {
-  margin-top: 24px;
-  font-size: 18px;
+  margin-top: 20px;
+  font-size: 17px;
 }
 .section-intro .hex-size {
-  margin-top: 44px;
+  margin-top: 36px;
   color: var(--color-muted);
-  font-size: 16px;
+  font-size: 15px;
 }
 .how-list, .roadmap-list, .faq-list {
-  grid-column: 6 / -1;
+  grid-column: 7 / -1;
 }
 .how-list li {
   display: grid;
@@ -995,10 +987,10 @@ h1 > span:last-child {
     padding-block: 72px 80px;
   }
   .section-intro {
-    grid-column: 1 / 5;
+    grid-column: 1 / 6;
   }
   .how-list, .roadmap-list, .faq-list {
-    grid-column: 6 / -1;
+    grid-column: 7 / -1;
   }
   .how-list li {
     gap: 16px;
@@ -2870,6 +2862,14 @@ html[data-theme="light"] .map-floating-legend {
   }
   .hero-feature-card:nth-child(2)::after {
     display: none;
+  }
+  .section-intro {
+    grid-column: 1 / -1;
+    padding-right: 0;
+    margin-bottom: 20px;
+  }
+  .how-list, .roadmap-list, .faq-list {
+    grid-column: 1 / -1;
   }
 }
 @media (max-width: 768px) {
