@@ -34,8 +34,8 @@ export function ChallengesList() {
     {data.phase === 'error' && !data.value && <ErrorState onRetry={data.reload}>{data.error}</ErrorState>}
     {data.phase === 'error' && data.value && <Banner tone="error" action="Retry" onAction={data.reload}>{data.error}</Banner>}
     {data.value && items.length === 0 && (tab === 'current'
-      ? <EmptyState title="No open challenges">New challenges from the Territory team appear here. Check back soon.</EmptyState>
-      : <EmptyState title="No finished challenges yet">Challenges you join show up here once they end.</EmptyState>)}
+      ? <EmptyState art="challenges" title="No open challenges">New challenges from the Territory team appear here. Check back soon.</EmptyState>
+      : <EmptyState art="challenges" title="No finished challenges yet">Challenges you join show up here once they end.</EmptyState>)}
     {items.length > 0 && <ul className="challenge-list" aria-label={tab === 'current' ? 'Open challenges' : 'Finished challenges'}>{items.map(c => <ChallengeCard key={c.id} c={c} units={units}/>)}</ul>}
   </div>;
 }
@@ -59,7 +59,7 @@ function Board({ id, challenge, units, version }) {
     {state.phase === 'loading' && !state.entries.length && <Skeleton shape="row" lines={3} label="Loading leaderboard…"/>}
     {state.phase === 'error' && !state.entries.length && <ErrorState onRetry={first}>{state.error}</ErrorState>}
     {state.phase === 'ready' && !state.optedIn && <p className="small challenge-note">You are not on this leaderboard. <Link to="/you/privacy">Turn on “Appear on leaderboards”</Link> in Privacy to be ranked. Your own progress above stays private.</p>}
-    {state.phase === 'ready' && state.entries.length === 0 && <EmptyState compact title="Nobody ranked yet">Runners who join and allow leaderboards appear here.</EmptyState>}
+    {state.phase === 'ready' && state.entries.length === 0 && <EmptyState art="challenges" compact title="Nobody ranked yet">Runners who join and allow leaderboards appear here.</EmptyState>}
     {state.phase === 'ready' && state.me && <p className="small challenge-note">Your rank: #{state.me.rank} · {valueLabel(challenge.metric, state.me.value, units)}</p>}
     {state.entries.length > 0 && <ul className="person-list" aria-label="Challenge leaderboard">{state.entries.map(e => <li key={`${e.rank}-${e.id || e.displayName}-${e.value}-${e.isMe}`} className={`person-row${e.isMe ? ' is-me' : ''}`}>
       <span className="rank" aria-label={`Rank ${e.rank}`}>{e.rank}</span><Avatar id={e.avatarId || 0} color={e.avatarColor} size={40}/>

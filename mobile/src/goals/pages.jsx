@@ -87,7 +87,7 @@ export function GoalsPage() {
     {!items && goals.phase === 'error' && <ErrorState onRetry={goals.reload}>{goals.error}</ErrorState>}
     {items && items.length > 0 && <Section plain title="Active goals"><ul className="goal-list" aria-label="Active goals">{items.map(g => <GoalCard key={g.id} goal={g} units={units} online={online} onArchive={setConfirm}/>)}</ul>
       <p className="small goal-note">Progress comes from valid runs and resets each week, month or year.</p></Section>}
-    {items && items.length === 0 && <EmptyState title="Set your first goal">A small goal you can hit is the best start. Most runners begin with {suggestionLabel(units)}.</EmptyState>}
+    {items && items.length === 0 && <EmptyState art="goals" title="Set your first goal">A small goal you can hit is the best start. Most runners begin with {suggestionLabel(units)}.</EmptyState>}
     {sheet && <Sheet title="New goal" onClose={() => setSheet(null)}><GoalForm units={units} existing={items || []} draft={sheet.draft} onSave={create} onClose={() => setSheet(null)}/></Sheet>}
     {confirm && <Dialog title="Archive this goal?" onClose={() => setConfirm(null)}><p>{goalSummary(confirm, units)} It stops showing up here. You can set it again any time.</p>
       <div className="goal-form-actions"><Button variant="danger" onClick={() => archive(confirm)}>Archive goal</Button><Button variant="ghost" onClick={() => setConfirm(null)}>Keep goal</Button></div></Dialog>}

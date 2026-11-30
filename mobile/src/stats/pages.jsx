@@ -31,7 +31,7 @@ function Overview({units,onHero}){
     <div className="chip-row" role="group" aria-label="Period">{RANGES.map(([key,label])=><Chip key={key} selected={range===key} onClick={()=>setRange(key)}>{label}</Chip>)}</div>
     {data.phase==='loading'&&!v&&<Skeleton shape="stat" lines={4} label="Loading your stats…"/>}
     {data.phase==='error'&&<ErrorState onRetry={data.reload} label="Try again">{data.error}</ErrorState>}
-    {v&&(v.lifetime.runs===0?<EmptyState title="Your stats start with a run" action={<Button to="/run">Start a run</Button>}>Distance, time, pace and streaks fill in after your first valid run.</EmptyState>:<>
+    {v&&(v.lifetime.runs===0?<EmptyState art="runs" title="Your stats start with a run" action={<Button to="/run">Start a run</Button>}>Distance, time, pace and streaks fill in after your first valid run.</EmptyState>:<>
       <StatGrid className="stats-grid"><StatTile label="Time" value={timeLabel(v.totals.durationS)}/><StatTile label="Average pace" value={paceLabel(v.totals.distanceM,v.totals.durationS,units)}/><StatTile label="Runs" value={v.totals.runs}/></StatGrid>
       <Section plain title="Distance" aside={`${v.lifetime.runs} ${v.lifetime.runs===1?'run':'runs'} all time, ${distanceLabel(v.lifetime.distanceM,units)}`}><BarChart series={v.series} bucket={v.bucket} units={units}/></Section>
       <Section title="Streak"><ListRow label="Current streak" value={`${v.streak.current} ${v.streak.current===1?'day':'days'}`}/><ListRow label="Best streak" value={`${v.streak.best} ${v.streak.best===1?'day':'days'}`}/></Section></>)}
@@ -45,7 +45,7 @@ function Records({units,onHero}){
   useEffect(()=>{onHero(r?.longestDistance?heroOf(`Longest run, ${dateText(r.longestDistance.startedAt)}`,distanceLabel(r.longestDistance.distanceM,units),'ember'):null);},[r,units,onHero]);
   const pace=rec=>`${timeLabel(rec.durationS)} · ${paceLabel(rec.distanceM,rec.durationS,units)}`;
   return <>{data.phase==='loading'&&!r&&<Skeleton shape="card" label="Loading records…"/>}{data.phase==='error'&&<ErrorState onRetry={data.reload} label="Try again">{data.error}</ErrorState>}
-    {r&&(!r.longestDistance?<EmptyState title="No records yet">Finish a validated run and your bests appear here.</EmptyState>:<>
+    {r&&(!r.longestDistance?<EmptyState art="records" title="No records yet">Finish a validated run and your bests appear here.</EmptyState>:<>
       <Section title="Distance and time"><RecordRow label="Longest run" rec={r.longestDistance} detail={x=>distanceLabel(x.distanceM,units)}/><RecordRow label="Longest time" rec={r.longestDuration} detail={x=>timeLabel(x.durationS)}/>
         {r.bestWeek&&<ListRow label="Best week" value={distanceLabel(r.bestWeek.distanceM,units)}><small>Week of {dateText(r.bestWeek.weekStart)}</small></ListRow>}
         <ListRow label="Current streak" value={dayCount(r.currentStreakDays??0)}/><ListRow label="Best streak" value={dayCount(r.bestStreakDays)}/></Section>
@@ -90,7 +90,7 @@ function Achievements({onHero}){
   const earned=list?.filter(b=>b.earned)||[],open=list?.filter(b=>!b.earned)||[],isFresh=id=>fresh.some(f=>f.id===id);
   return <>{data.phase==='loading'&&!list&&<Skeleton shape="stat" lines={4} label="Loading badges…"/>}{data.phase==='error'&&<ErrorState onRetry={data.reload} label="Try again">{data.error}</ErrorState>}
     {fresh.length>0&&<div className="badge-celebrate" role="status"><span>{fresh.length===1?`New badge: ${fresh[0].name}`:`${fresh.length} new badges earned`}</span><Button variant="ghost" size="sm" onClick={()=>setFresh([])}>Dismiss</Button></div>}
-    {list&&!list.length&&<EmptyState title="No achievements available">Badges will appear here when they are published.</EmptyState>}
+    {list&&!list.length&&<EmptyState art="records" title="No achievements available">Badges will appear here when they are published.</EmptyState>}
     {earned.length>0&&<Section plain title={`Earned (${earned.length})`}><ul className="badge-grid">{earned.map(b=><BadgeTile key={b.id} b={b} fresh={isFresh(b.id)}/>)}</ul></Section>}
     {open.length>0&&<Section plain title={earned.length?'Still to earn':'Your first badges'}><ul className="badge-grid">{open.map(b=><BadgeTile key={b.id} b={b}/>)}</ul></Section>}</>;
 }

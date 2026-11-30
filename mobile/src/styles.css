@@ -36,8 +36,9 @@
   /* Ink */
   --text: #f1ece2;
   --text-2: #b5aea0;
-  --text-3: #9a9488;
+  --text-3: #a19b8f; /* 4.5:1 up to Mist 3, the deepest nested surface in dark */
   --hero-ink: var(--cream); /* the one big figure or title per screen */
+  --illo-2: var(--cream); /* second line colour of the empty-state illustrations (decorative) */
 
   /* Signal: pine is the one accent; ochre = attention; clay = danger */
   --accent-rgb: 111, 181, 154;
@@ -165,6 +166,7 @@
     --ember-dim: rgba(var(--ember-rgb), .12);
     --ember-ring: rgba(var(--ember-rgb), .45);
     --hero-ink: #1f2421;
+    --illo-2: var(--danger); /* Clay */
     --line: rgba(31, 36, 33, .14);
     --line-strong: rgba(31, 36, 33, .28);
     --fill-1: rgba(31, 36, 33, .035);
@@ -184,7 +186,7 @@
     --raised: #fbf8f1;
     --raised-2: #ffffff;
     --raised-pressed: #f3ece0;
-    --shadow-raised: 0 1px 2px rgba(31, 36, 33, .07), 0 2px 8px -4px rgba(31, 36, 33, .10);
+    --shadow-raised: 0 1px 2px rgba(31, 36, 33, .04); /* 1 px y, 2 px blur, 4% ink: the one card shadow in light */
     --shadow-raised-2: 0 -20px 50px -28px rgba(31, 36, 33, .35);
     --toast-bg: rgba(255, 255, 255, .98);
     --scrim: rgba(31, 36, 33, .42);
@@ -291,7 +293,7 @@ p { margin: 0 0 var(--sp-4); color: var(--text-2); }
 .text-link:active { opacity: .7; }
 
 .resource-list { list-style: none; margin: var(--sp-4) 0; padding: 0 var(--sp-4); overflow-wrap: anywhere;
-  border: 1px solid var(--line); border-radius: var(--r-card); background: var(--raised); animation: content-enter var(--dur-2) var(--ease-decelerate); }
+  border: 1px solid var(--line); border-radius: var(--r-card); background: var(--raised); box-shadow: var(--shadow-raised); animation: content-enter var(--dur-2) var(--ease-decelerate); }
 .resource-list li { display: grid; gap: var(--sp-1); padding: var(--sp-4) 0; border-top: 1px solid var(--line); }
 .resource-list li:first-child { border-top: 0; }
 .resource-list li > span:not(.small) { color: var(--text-2); font-size: var(--fs-body-2); }
@@ -299,7 +301,7 @@ p { margin: 0 0 var(--sp-4); color: var(--text-2); }
 .consent-card { margin-bottom: var(--sp-3); }
 .consent-card h2 { margin-bottom: var(--sp-2); }
 .account-summary { display: flex; gap: var(--sp-4); align-items: center; margin-block: 0 var(--sp-2); padding: var(--sp-4);
-  border: 1px solid var(--line); border-radius: var(--r-card); background: var(--raised); }
+  border: 1px solid var(--line); border-radius: var(--r-card); background: var(--raised); box-shadow: var(--shadow-raised); }
 .account-summary > div { min-width: 0; }
 .account-summary strong { display: block; font: 700 var(--fs-title-2)/var(--lh-title-2) var(--font-display); overflow-wrap: anywhere; }
 .account-summary p { margin: 2px 0 0; font-size: var(--fs-body-2); overflow-wrap: anywhere; }
@@ -414,7 +416,7 @@ p { margin: 0 0 var(--sp-4); color: var(--text-2); }
 .home-hero-stats { padding-top: var(--sp-4); border-top: 1px solid var(--line); }
 
 /* ── Feed ────────────────────────────────────────────────────────────── */
-.feed-post { margin-bottom: var(--sp-3); padding: var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-card); background: var(--raised); }
+.feed-post { margin-bottom: var(--sp-3); padding: var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-card); background: var(--raised); box-shadow: var(--shadow-raised); }
 .feed-post-head { display: flex; align-items: center; gap: var(--sp-3); margin-bottom: var(--sp-4); }
 .feed-post-who { display: grid; flex: 1; min-width: 0; }
 .feed-post-who strong { font: 600 var(--fs-body)/var(--lh-body) var(--font-body); overflow-wrap: anywhere; }
@@ -490,7 +492,7 @@ p { margin: 0 0 var(--sp-4); color: var(--text-2); }
 .stat-labels { display: flex; margin-top: var(--sp-1); font-size: var(--fs-caption); line-height: var(--lh-caption); color: var(--text-3); }
 .stat-labels span { flex: 1; min-width: 0; overflow: hidden; text-align: center; white-space: nowrap; }
 .badge-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3); margin: 0; padding: 0; list-style: none; }
-.badge-tile { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; padding: var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-card); background: var(--raised); overflow-wrap: anywhere; }
+.badge-tile { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; padding: var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-card); background: var(--raised); overflow-wrap: anywhere; box-shadow: var(--shadow-raised); }
 .badge-tile strong { font-weight: 600; color: var(--text); }
 .badge-tile.earned { border-color: var(--accent-ring); }
 .badge-icon { position: relative; display: grid; place-items: center; width: 44px; height: 44px; margin-bottom: var(--sp-2); border: 1px solid var(--line-strong); border-radius: 50%; color: var(--text-3); }
@@ -552,7 +554,7 @@ p { margin: 0 0 var(--sp-4); color: var(--text-2); }
 
 /* Recap: flat card in the app palette, Barlow Condensed numerals (mirrors the exported PNG) */
 .recap-page > * + * { margin-top: var(--sp-4); }
-.recap-card { margin: 0; padding: var(--sp-5); border: 1px solid var(--line); border-radius: var(--r-card); background: var(--raised); color: var(--text); }
+.recap-card { margin: 0; padding: var(--sp-5); border: 1px solid var(--line); border-radius: var(--r-card); background: var(--raised); color: var(--text); box-shadow: var(--shadow-raised); }
 .recap-top { display: flex; justify-content: space-between; gap: var(--sp-3); color: var(--text-2); font: 600 var(--fs-body-2)/var(--lh-body-2) var(--font-body); }
 .recap-title { margin: var(--sp-4) 0 0; font: 700 var(--fs-title-1)/1.1 var(--font-display); }
 .recap-hero { margin: var(--sp-2) 0 var(--sp-5); display: flex; flex-direction: column; }

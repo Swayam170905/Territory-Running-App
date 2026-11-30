@@ -15,6 +15,12 @@ public class MainActivity extends BridgeActivity {
         // App-owned Health Connect writer (Android 14+ framework API, no library). Inactive until the runner opts in.
         registerPlugin(HealthConnectPlugin.class);
         super.onCreate(savedInstanceState);
+        // Dynamic Type: hand the phone's font scale to CSS as the root font size (index.html reads it before first
+        // paint) instead of WebView text zoom. Text zoom multiplies every final font size, which defeats the design
+        // system's caps (titles stop near 130%, the hero figure is capped), so it is pinned to 100. A font-size change
+        // in Android settings recreates this activity, so the value is always current. Framework API only.
+        getBridge().getWebView().getSettings().setTextZoom(100);
+        getBridge().getWebView().addJavascriptInterface(new DisplayScale(getResources().getConfiguration().fontScale), "TerritoryDisplay");
         // Without google-services.json Firebase is never initialised and the stock push plugin's register()
         // crashes the app. Replace it (same JS name) with a stub that resolves or rejects safely.
         if (!PushUnavailablePlugin.isConfigured(this)) {
@@ -48,5 +54,12 @@ public class MainActivity extends BridgeActivity {
         if (BuildConfig.DEBUG) {
             getBridge().getWebView().getSettings().setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
         }
+    }
+
+    /** Read-only: the system font scale, nothing else. */
+    static final class DisplayScale {
+        private final float scale;
+        DisplayScale(float scale) { this.scale = scale; }
+        @android.webkit.JavascriptInterface public float fontScale() { return scale; }
     }
 }

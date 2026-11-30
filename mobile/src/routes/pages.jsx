@@ -13,7 +13,7 @@ export function RoutesPage({ setup = runSetup }) {
   const choose = id => { setup.update({ routeId: chosen.routeId === id ? null : id }); show?.(chosen.routeId === id ? 'Route removed from your next run.' : 'Route set for your next run.'); };
   return <><section><h1>Planned routes</h1>
     {!storageWritable() && <InlineNotice error>This phone is not saving app data right now, so routes last only until the app closes.</InlineNotice>}
-    {routes.length === 0 ? <EmptyState title="No routes yet" action={<Button to="/map?plan=1"><Icon name="route" width="18" height="18"/>Plan a route</Button>}>Tap points on the map to sketch a route and see which hexes it crosses.</EmptyState> : <>
+    {routes.length === 0 ? <EmptyState art="runs" title="No routes yet" action={<Button to="/map?plan=1"><Icon name="route" width="18" height="18"/>Plan a route</Button>}>Tap points on the map to sketch a route and see which hexes it crosses.</EmptyState> : <>
       <ul className="interval-list">{routes.map(r => <li key={r.id}><Card className="interval-card">
         <div className="interval-card-head"><h2 dir="auto">{r.name}</h2>{chosen.routeId === r.id && <span className="interval-chip">Next run</span>}</div>
         <p className="small">{formatDistance(r.distanceM)} · {r.cells.length} {r.cells.length === 1 ? 'hex' : 'hexes'} · {r.waypoints.length} points</p>

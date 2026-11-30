@@ -54,7 +54,7 @@ export function ExportPage({sharing=exportShare}) {
   }
   return <SettingsFrame title="Export my data"><p>Your JSON file includes your profile, consent history, runs and points, flags, team and notifications. Other runners are labelled Runner.</p>
     <p>It is available for 24 hours, one export at a time. Sharing uses a temporary app-cache file, removed when you return from sharing. Keep the copy private; it may contain your routes.</p>
-    {!job&&<EmptyState compact title="No export requested yet">Requesting again reuses an export that is still active.</EmptyState>}
+    {!job&&<EmptyState art="history" compact title="No export requested yet">Requesting again reuses an export that is still active.</EmptyState>}
     <div className="stack"><Button disabled={busy} onClick={requestExport}>{busy?'Working…':'Request export'}</Button>
       {job&&<><p className="small">Available until {new Date(job.expiresAt).toLocaleString()}</p><Button variant="secondary" disabled={busy} onClick={check}>Check export</Button></>}
       {payload&&<Button disabled={busy} onClick={share}>Share JSON</Button>}

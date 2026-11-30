@@ -50,7 +50,7 @@ export function CommentsSheet({ runId, onClose, onCount }) {
     {!online && <Banner tone="error">You are offline. Comments will load and send when you reconnect.</Banner>}
     {data.phase === 'loading' && !v && <Skeleton shape="row" lines={3} label="Loading comments…"/>}
     {data.phase === 'error' && !v && <ErrorState onRetry={data.reload}>{data.error}</ErrorState>}
-    {v && (items.length === 0 ? <EmptyState compact title="No comments yet">Be the first to say something kind about this run.</EmptyState>
+    {v && (items.length === 0 ? <EmptyState art="friends" compact title="No comments yet">Be the first to say something kind about this run.</EmptyState>
       : <ul className="comment-list" aria-label="Comments">{items.map(c => <li key={c.id} className="comment-row">
         <Avatar id={c.author.avatarId || 0} color={c.author.avatarColor} size={36}/>
         <div className="comment-body"><p className="comment-head"><strong dir="auto">{c.isMine ? 'You' : c.author.displayName}</strong><span>{when(c.createdAt)}</span></p><p className="comment-text" dir="auto">{c.body}</p></div>

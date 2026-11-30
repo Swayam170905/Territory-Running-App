@@ -17,7 +17,7 @@ export function SeasonsPage() {
   return <section><Hero title="Season cards"/>
     {data.phase === 'loading' && !seasons && <Skeleton label="Loading seasons…"/>}
     {data.phase === 'error' && !seasons && <ErrorState onRetry={data.reload}>{data.error}</ErrorState>}
-    {seasons && (seasons.length === 0 ? <EmptyState title="No season has ended yet">When a season ends, runners in the top 10 get a badge card here.</EmptyState>
+    {seasons && (seasons.length === 0 ? <EmptyState art="records" title="No season has ended yet">When a season ends, runners in the top 10 get a badge card here.</EmptyState>
       : <Section>{seasons.map(s => <ListRow key={s.id} to={`/season/${s.id}`} icon="trophy" label={s.name} subtitle={`${dateLabel(s.startsAt)} – ${dateLabel(s.endsAt)}`} value={s.finalRank ? `#${s.finalRank}` : 'Did not run'}/>)}</Section>)}
   </section>;
 }
@@ -43,9 +43,9 @@ export function SeasonResultPage() {
       {r && r.me && <RecapCard model={seasonCardModel(r, units)} tone="ember"/>}
     </Hero>
     {data.phase === 'loading' && !r && <Skeleton shape="card" label="Loading your season card…"/>}
-    {data.phase === 'error' && !r && (data.status === 404 ? <EmptyState title="Season card not available" action={<Button to="/seasons">All seasons</Button>}>This season has not ended yet, or it no longer exists.</EmptyState>
+    {data.phase === 'error' && !r && (data.status === 404 ? <EmptyState art="search" title="Season card not available" action={<Button to="/seasons">All seasons</Button>}>This season has not ended yet, or it no longer exists.</EmptyState>
       : <ErrorState onRetry={data.reload}>{data.error}</ErrorState>)}
-    {r && !r.me && <EmptyState title="You did not run this season" action={<Button to="/run">Start a run</Button>}>Valid runs and territory during a season put you on its boards.</EmptyState>}
+    {r && !r.me && <EmptyState art="runs" title="You did not run this season" action={<Button to="/run">Start a run</Button>}>Valid runs and territory during a season put you on its boards.</EmptyState>}
     {r && r.me && <>
       {r.placements.length > 0 ? <Section title="Top 10 places">{r.placements.map(p => <ListRow key={`${p.metric}-${p.scope}`} chevron={false} label={placementLabel(p)} value={`#${p.rank}`}/>)}</Section>
         : <p className="small">You finished #{r.me.finalRank} of {r.participants}. Reach the top 10 on any board next season to earn a badge card.</p>}

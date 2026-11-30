@@ -2,11 +2,13 @@ import { createContext, useContext, useEffect, useId, useRef, useState } from 'r
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router';
 import { Icon } from './icons.jsx';
+import { Illustration } from './illustrations.jsx';
 import { haptic } from './haptics.js';
 import { CountUp } from './motion.jsx';
 import './ui.css';
 
 export { Icon, BrandMark } from './icons.jsx';
+export { Illustration } from './illustrations.jsx';
 export { CountUp, HoldButton, useCountUp, prefersReducedMotion } from './motion.jsx';
 export { haptic, HAPTICS } from './haptics.js';
 const FeedbackContext = createContext(null);
@@ -116,6 +118,20 @@ export function HeroFigure({ value, unit, label, count = false, decimals = 0 }) 
   return <div className="ui-hero-figure-wrap"><p className="ui-hero-figure"><span className="ui-hero-value">{count && Number.isFinite(value) ? <CountUp value={value} decimals={decimals}/> : value}</span>{unit && <> <span className="ui-hero-unit">{unit}</span></>}</p>
     {label && <p className="ui-hero-label">{label}</p>}</div>;
 }
+// Keyboard and switch access: the first stop after the hero is a skip link to the screen's primary action, which
+// sits at the bottom edge (ActionBar) and is otherwise last in the tab order. Hidden until focused; absent when the
+// screen has no enabled action. Visual and reading order stay top to bottom.
+function SkipToAction() {
+  const ref = useRef(null), [target, setTarget] = useState('');
+  const find = () => {
+    // Tabs stay mounted while hidden (Shell keeps each .route-page), so look only inside this screen's own page.
+    const bar = (ref.current?.closest('.route-page, main') || document).querySelector('.ui-action-bar');
+    const buttons = bar ? [...bar.querySelectorAll('.ui-button:not(:disabled)')] : [];
+    return buttons.filter(b => b.classList.contains('ui-button--primary')).at(-1) || buttons.at(-1) || null;
+  };
+  useEffect(() => { const name = find()?.textContent.trim() || ''; if (name !== target) setTarget(name); });
+  return <a ref={ref} href="#main" className="ui-skip" hidden={!target} onClick={event => { event.preventDefault(); find()?.focus(); }}>Skip to {target}</a>;
+}
 // large: a title with no figure is shown at display 40; pass large={false} when a figure arrives later.
 export function Hero({ title, eyebrow, value, unit, label, lead, tone = 'ink', count = false, decimals = 0, aside, large, children, className = '' }) {
   const figure = value !== undefined && value !== null && value !== '';
@@ -124,6 +140,7 @@ export function Hero({ title, eyebrow, value, unit, label, lead, tone = 'ink', c
     {figure && <HeroFigure value={value} unit={unit} label={label} count={count} decimals={decimals}/>}
     {lead && <p className="ui-hero-lead">{lead}</p>}
     {children}
+    <SkipToAction/>
   </header>;
 }
 // Stat: one big number + its label, outside a grid (hero support rows, cards). Wrap several in StatRow.
@@ -251,9 +268,18 @@ export function InlineNotice({ children, error = false, action, onAction, onDism
 export function Skeleton({ label = 'Loading…', lines = 3, shape = 'lines' }) {
   return <div className={`ui-skeleton ui-skeleton--${shape}`} role="status"><span className="sr-only">{label}</span>{Array.from({ length: shape === 'card' ? 1 : lines }, (_, i) => shape === 'row' ? <span key={i} className="ui-skeleton-row" aria-hidden="true"><span/><span/></span> : <span key={i} aria-hidden="true"/>)}</div>;
 }
-// compact = inline empty line inside another surface (no icon, no card).
-export function EmptyState({ title, children, action, compact = false, className = '' }) { return <div className={cx('ui-empty', compact && 'ui-empty--compact', className)}>{!compact && <svg viewBox="0 0 64 64" width="44" height="44" aria-hidden="true" strokeWidth="2.5"><path d="M32 3 57 18v28L32 61 7 46V18Z" fill="none" stroke="currentColor"/><path d="M32 18v28m-12-7 24-14" stroke="currentColor"/></svg>}{title && <h2>{title}</h2>}<p>{children}</p>{action}</div>; }
-export function ErrorState({ children, onRetry, label = 'Retry', title }) { return <div className="ui-error">{title && <h2>{title}</h2>}<InlineNotice error>{children}</InlineNotice>{onRetry && <Button variant="secondary" size="sm" onClick={onRetry}>{label}</Button>}</div>; }
+// art = illustration name (runs, friends, teams, goals, gear, challenges, notifications, records, history,
+// search, offline). compact = inline empty line inside another surface (no card; a 56 px illustration beside the text).
+export function EmptyState({ title, children, action, art, compact = false, className = '' }) {
+  return <div className={cx('ui-empty', compact && 'ui-empty--compact', className)}>{art && <Illustration name={art} size={compact ? 56 : 96}/>}<div className="ui-empty-text">{title && <h2>{title}</h2>}<p>{children}</p></div>{action}</div>;
+}
+// Offline is shown with the shared offline illustration: when the phone reports no network, when the message
+// is a connection failure, or when offline is passed. compact (inside a section) keeps it to the text.
+const connectionText = /offline|connection|reach the server/i;
+export function ErrorState({ children, onRetry, label = 'Retry', title, offline, compact = false }) {
+  const away = !compact && (offline ?? ((typeof navigator !== 'undefined' && navigator.onLine === false) || (typeof children === 'string' && connectionText.test(children))));
+  return <div className={cx('ui-error', away && 'ui-error--offline')}>{away && <Illustration name="offline" size={96}/>}{title && <h2>{title}</h2>}<InlineNotice error>{children}</InlineNotice>{onRetry && <Button variant="secondary" size="sm" onClick={onRetry}>{label}</Button>}</div>;
+}
 export function Avatar({ id = 0, color = '#1F5A46', size = 48 }) {
   return <svg width={size} height={size} viewBox="0 0 48 48" aria-hidden="true" className="ui-avatar"><path d="M24 2 43 13v22L24 46 5 35V13Z" fill={color}/><g transform={`rotate(${(id % 6) * 60} 24 24)`} fill="none" stroke="#F3EEE4" strokeWidth="3">{id < 6 ? <path d="M13 31 24 13l11 18M18 24h12"/> : <><path d="m13 17 11 17 11-17M17 24h14"/><path d="M24 10v5"/></>}</g></svg>;
 }

@@ -43,7 +43,7 @@ export function RecapPage(){
     {data.phase==='loading'&&!current&&<Skeleton shape="card" label="Loading your recap…"/>}
     {data.phase==='error'&&!current&&<ErrorState onRetry={data.reload} label="Try again">{data.error}</ErrorState>}
     {current&&(isEmptyRecap(current)
-      ?<EmptyState title={period==='week'?'No runs in the last 7 days':'No runs this year yet'} action={<Button to="/run">Start a run</Button>}>Your recap fills in after your first valid run: distance, active days, territory captured and your best run.</EmptyState>
+      ?<EmptyState art="runs" title={period==='week'?'No runs in the last 7 days':'No runs this year yet'} action={<Button to="/run">Start a run</Button>}>Your recap fills in after your first valid run: distance, active days, territory captured and your best run.</EmptyState>
       :<RecapCard model={recapModel(current,units)}/>)}
     </Hero>
     <Section><ListRow to="/seasons" icon="trophy" label="Season cards" subtitle="Badges from seasons that have ended"/></Section>

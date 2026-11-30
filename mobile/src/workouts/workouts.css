@@ -9,8 +9,8 @@
 .step-field { margin: 0 0 var(--sp-4); padding: 0; border: 0; display: grid; gap: var(--sp-3); }
 .step-field legend { padding: 0; margin-bottom: var(--sp-2); font: 600 var(--fs-title-2)/var(--lh-title-2) var(--font-body); color: var(--text); }
 .step-field .ui-field { margin-bottom: 0; }
-.stepper { display: grid; grid-template-columns: 56px 1fr 56px; align-items: center; gap: var(--sp-3); }
-.stepper .ui-button { min-height: 52px; font: 700 var(--fs-title-2)/1 var(--font-display); }
+.stepper { display: grid; grid-template-columns: 56px minmax(0, 1fr) 56px; align-items: center; gap: var(--sp-3); }
+.stepper .ui-button { min-width: 0; padding: 0; min-height: 52px; font: 700 var(--fs-title-2)/1 var(--font-display); }
 .stepper-value { text-align: center; font: 700 var(--fs-title-1)/var(--lh-title-1) var(--font-display); font-variant-numeric: tabular-nums; }
 .interval-total { margin: 0 0 var(--sp-4); }
 .interval-form-actions { display: grid; gap: var(--sp-2); }

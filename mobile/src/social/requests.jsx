@@ -28,7 +28,7 @@ export function RequestsPage() {
     {!online && <Banner tone="error">You are offline. Answering needs a connection.</Banner>}
     {data.phase === 'loading' && !data.value && <Skeleton shape="row" lines={3} label="Loading requests…"/>}
     {data.phase === 'error' && !data.value && <ErrorState onRetry={data.reload}>{data.error}</ErrorState>}
-    {data.value && (people.length === 0 ? <EmptyState title="No requests right now">When someone asks to follow your followers-only profile, they appear here. A declined runner is not told.</EmptyState>
+    {data.value && (people.length === 0 ? <EmptyState art="friends" title="No requests right now">When someone asks to follow your followers-only profile, they appear here. A declined runner is not told.</EmptyState>
       : <Section><ul className="person-list" aria-label="Follow requests">{people.map((p, i) => <li key={p.requestId || `hidden-${i}`} className="person-row request-row">
         <Avatar id={p.avatarId || 0} color={p.avatarColor} size={40}/><div className="person-name"><strong dir="auto">{p.displayName}</strong>{!p.canOpen && <span className="small">Private profile. Only you see this request.</span>}</div>
         {p.requestId && <div className="request-actions"><Button variant="secondary" size="sm" disabled={!!busyId || !online} aria-label={p.canOpen ? `Accept ${p.displayName}` : 'Accept private runner'} onClick={() => answer(p, 'accept')}>Accept</Button>

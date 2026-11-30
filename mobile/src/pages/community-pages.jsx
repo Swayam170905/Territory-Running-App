@@ -60,12 +60,12 @@ function Leaderboard() {
     {metric !== 'hexes' && <div className="chip-row" role="group" aria-label="Period">{PERIODS.map(m => <Chip key={m.key} selected={period === m.key} onClick={() => setPeriod(m.key)}>{m.label}</Chip>)}</div>}
     <div className="chip-row" role="group" aria-label="Who">{SCOPES.map(m => <Chip key={m.key} selected={scope === m.key} onClick={() => setScope(m.key)}>{m.label}</Chip>)}</div></div>
     {data.phase === 'loading' && !v && <Skeleton shape="row" lines={5} label="Loading leaderboard…"/>}
-    {data.phase === 'error' && (scope === 'team' && /team/i.test(data.error) ? <EmptyState title="No team yet">Join or create a team in the Teams tab to see your team’s ranking.</EmptyState>
+    {data.phase === 'error' && (scope === 'team' && /team/i.test(data.error) ? <EmptyState art="teams" title="No team yet">Join or create a team in the Teams tab to see your team’s ranking.</EmptyState>
       : <ErrorState onRetry={data.reload}>{data.error}</ErrorState>)}
     {v && data.phase !== 'error' && <>
       {v.season && v.period === 'season' && <p className="small">{v.season.name}: {v.season.daysLeft} {v.season.daysLeft === 1 ? 'day' : 'days'} left</p>}
       {!v.optedIn && <p className="feed-note">You are hidden from leaderboards. Turn on “Appear on leaderboards” in Privacy to be ranked.</p>}
-      {v.entries.length === 0 ? <EmptyState title="The board is open">{v.period === 'season' && !v.season ? 'No season is running right now.' : 'Finish a valid run to take the first spot.'}</EmptyState>
+      {v.entries.length === 0 ? <EmptyState art="challenges" title="The board is open">{v.period === 'season' && !v.season ? 'No season is running right now.' : 'Finish a valid run to take the first spot.'}</EmptyState>
         : <Section><ol className="board-list">{v.entries.map(e => <Person key={`${e.rank}-${e.id || e.displayName}-${e.value}`} person={e} mine={!!e.isMe} sub={e.isMe ? 'You' : null}>
           <span className="board-rank" aria-label={`Rank ${e.rank}`}>#{e.rank}</span><b>{valueText(v.metric, e.value)}</b></Person>)}</ol></Section>}
       {v.me && <div className="you-row" role="status"><Icon name="trophy" aria-hidden="true"/><span>{`Your rank: #${v.me.rank} · ${valueText(v.metric, v.me.value)}`}</span></div>}
@@ -80,7 +80,7 @@ function TeamCreate({ onDone }) {
     try { await auth.api.request(path, { method: 'POST', body }); onDone(); } catch (e) { setError(errText(e)); } finally { setBusy(''); }
   };
   return <div className="community-section">
-    <EmptyState title="Run with a team">Join a team with an invite code, or start your own. Teams hold up to 50 runners.</EmptyState>
+    <EmptyState art="teams" title="Run with a team">Join a team with an invite code, or start your own. Teams hold up to 50 runners.</EmptyState>
     <Section title="Join a team">
       <TextField label="Invite code" value={code} onChange={e => setCode(e.target.value)} autoCapitalize="characters" maxLength={12}/>
       <Button loading={busy === 'join'} disabled={code.trim().length < 6} onClick={() => submit('join', '/api/teams/join', { inviteCode: code })}>Join team</Button>
@@ -99,7 +99,7 @@ function TeamActivity() {
   const load = useCallback(() => auth.api.request('/api/teams/me/activity?limit=10'), [auth]);
   const data = useResource(load);
   if (data.phase === 'loading' && !data.value) return <Section title="This week"><Skeleton label="Loading team activity…"/></Section>;
-  if (data.phase === 'error' && !data.value) return <Section title="This week"><ErrorState onRetry={data.reload}>{data.error}</ErrorState></Section>;
+  if (data.phase === 'error' && !data.value) return <Section title="This week"><ErrorState compact onRetry={data.reload}>{data.error}</ErrorState></Section>;
   const { totals } = data.value, runs = [...(data.value.runs || []), ...extra.runs], cursor = extra.cursor === undefined ? data.value.nextCursor : extra.cursor;
   const more = async () => {
     setExtra(e => ({ ...e, busy: true, error: '' }));
@@ -115,7 +115,7 @@ function TeamActivity() {
       </StatGrid>
     </Section>
     <Section title="Team activity">
-      {runs.length === 0 ? <p className="small">No team runs yet. Valid runs from your teammates show up here. Runners with private profiles appear as “A runner”.</p>
+      {runs.length === 0 ? <EmptyState compact art="runs" title="No team runs yet">Valid runs from your teammates show up here. Runners with private profiles appear as “A runner”.</EmptyState>
         : <>{runs.map(r => <ActivityCard key={r.id} run={r}/>)}
           {extra.error && <p role="alert" className="form-error">{extra.error}</p>}
           {cursor && <Button variant="secondary" block loading={extra.busy} onClick={more}>Load more</Button>}</>}
@@ -140,7 +140,7 @@ function TeamView({ team, onChange }) {
     <Section><ListRow to="/community/team-territory" icon="layers" label="Team territory" subtitle="Hexes your team holds this season"/></Section>
     <Section title="Members">
       {members.phase === 'loading' && !members.value && <Skeleton shape="row" label="Loading members…"/>}
-      {members.phase === 'error' && <ErrorState onRetry={members.reload}>{members.error}</ErrorState>}
+      {members.phase === 'error' && <ErrorState compact onRetry={members.reload}>{members.error}</ErrorState>}
       {members.value && <ul className="person-list">{members.value.members.map(m => <Person key={m.id || m.displayName + m.joinedAt} person={m}
         sub={`${m.role === 'CAPTAIN' ? 'Captain' : 'Member'}${m.hexes != null ? ` · ${m.hexes} hexes` : ''}`}>
         {team.role === 'CAPTAIN' && !m.isMe && m.id && <Button variant="secondary" size="sm" loading={busy === m.id} aria-label={`Remove ${m.displayName}`}
@@ -163,7 +163,7 @@ function TeamBoard() {
   if (data.phase === 'loading' && !data.value) return <Skeleton label="Loading team ranking…"/>;
   if (data.phase === 'error') return <ErrorState onRetry={data.reload}>{data.error}</ErrorState>;
   const teams = data.value?.teams || [];
-  return <Section title="Team ranking">{teams.length === 0 ? <p className="small">No teams are ranked yet. A team appears once its ranked members hold territory.</p>
+  return <Section title="Team ranking">{teams.length === 0 ? <EmptyState compact art="teams" title="No teams ranked yet">A team appears once its ranked members hold territory.</EmptyState>
     : <ol className="board-list">{teams.map(t => <li key={t.id} className="person-row"><span className="board-rank">#{t.rank}</span>
       <div className="person-name"><strong dir="auto" className="team-name" style={{ '--team': t.colorHex }}>{t.name}</strong><span className="small">{t.members} runners{t.isMine ? ' · your team' : ''}</span></div>
       <b>{t.hexes} hexes</b></li>)}</ol>}</Section>;
@@ -196,12 +196,12 @@ function Runners() {
     <form onSubmit={search} role="search"><TextField label="Find runners by name" value={q} onChange={e => setQ(e.target.value)} maxLength={30}/>
       <Button type="submit" block loading={searching} disabled={q.trim().length < 2} reason={q.trim().length < 2 ? 'Type at least 2 letters.' : undefined}>Search</Button></form>
     {searchError && <p role="alert" className="form-error">{searchError}</p>}
-    {results && (results.length === 0 ? <p className="small">No runners match that name. Private profiles are not listed.</p>
+    {results && (results.length === 0 ? <div role="status"><EmptyState compact art="search" title="No runners found">No runners match that name. Private profiles are not listed.</EmptyState></div>
       : <Section title="Results"><ul className="person-list" aria-label="Search results">{results.map(p => <Person key={p.id} person={p}><FollowButton person={p} onChange={data.reload}/></Person>)}</ul></Section>)}
     <div className="chip-row" role="group" aria-label="List">{['following', 'followers'].map(k => <Chip key={k} selected={which === k} onClick={() => setWhich(k)}>{k === 'following' ? 'Following' : 'Followers'}</Chip>)}</div>
     {data.phase === 'loading' && !data.value && <Skeleton shape="row" label="Loading runners…"/>}
     {data.phase === 'error' && <ErrorState onRetry={data.reload}>{data.error}</ErrorState>}
-    {data.value && (data.value.users.length === 0 ? <EmptyState title={which === 'following' ? 'Not following anyone' : 'No followers yet'}>{which === 'following' ? 'Search for a runner above and follow them to see their runs on Home.' : 'Runners who follow you appear here.'}</EmptyState>
+    {data.value && (data.value.users.length === 0 ? <EmptyState art="friends" title={which === 'following' ? 'Not following anyone' : 'No followers yet'}>{which === 'following' ? 'Search for a runner above and follow them to see their runs on Home.' : 'Runners who follow you appear here.'}</EmptyState>
       : <Section><ul className="person-list" key={which}>{data.value.users.map(p => <Person key={p.id || p.displayName + p.since} person={p}>{p.id && <FollowButton person={p} onChange={data.reload}/>}</Person>)}</ul></Section>)}
   </div>;
 }

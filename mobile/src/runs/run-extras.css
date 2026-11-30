@@ -3,7 +3,7 @@
 .pace-fields { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3); }
 .pace-fields .ui-field { margin-bottom: 0; }
 .pace-target-chip { margin: 0; color: var(--text-2); font-variant-numeric: tabular-nums; }
-.workout-live { display: grid; gap: var(--sp-2); padding: var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-card); background: var(--raised); }
+.workout-live { display: grid; gap: var(--sp-2); padding: var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-card); background: var(--raised); box-shadow: var(--shadow-raised); }
 .workout-live-step { display: flex; justify-content: space-between; align-items: baseline; gap: var(--sp-3); margin: 0; font: 600 var(--fs-title-2)/1.2 var(--font-body); color: var(--text); }
 .workout-live-step b { font: 700 var(--fs-title-1)/1 var(--font-display); color: var(--accent); font-variant-numeric: tabular-nums; min-width: 4ch; text-align: right; }
 .workout-live-bar { height: 6px; border-radius: var(--r-pill); background: var(--fill-4); overflow: hidden; }

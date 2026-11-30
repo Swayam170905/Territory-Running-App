@@ -64,10 +64,11 @@
 .chip-row .ui-chip { flex: 0 0 auto; }
 .ui-section-body .chip-row, .ui-sheet .chip-row { flex-wrap: wrap; margin-inline: 0; padding-inline: 0; margin-bottom: var(--sp-3); }
 
-.ui-segmented { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: var(--sp-1); margin: 0 0 var(--sp-5);
+/* Segments share one row and wrap onto a second at a large font scale instead of splitting words. */
+.ui-segmented { display: flex; flex-wrap: wrap; gap: var(--sp-1); margin: 0 0 var(--sp-5);
   padding: var(--sp-1); border-radius: var(--r-control); background: var(--fill-3); }
 .ui-segmented button { min-height: var(--touch); padding: 0 var(--sp-2); border: 0; border-radius: var(--r-chip); background: transparent;
-  color: var(--text-2); font: 600 var(--fs-body-2)/1.2 var(--font-body); overflow-wrap: anywhere;
+  color: var(--text-2); font: 600 var(--fs-body-2)/1.2 var(--font-body); flex: 1 1 0; min-width: max-content; overflow-wrap: normal;
   transition: transform var(--dur-1) var(--ease-standard), background-color var(--dur-1) var(--ease-standard); }
 .ui-segmented button[aria-pressed=true], .ui-segmented button[aria-selected=true] { background: var(--raised-2); color: var(--text); box-shadow: inset 0 0 0 1px var(--line-strong); }
 .ui-segmented button:active { transform: translateY(1px); }
@@ -121,7 +122,7 @@
 /* ── Cards & stats ───────────────────────────────────────────────────── */
 .ui-card { display: block; width: 100%; padding: var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-card);
   background: var(--raised); box-shadow: var(--shadow-raised); color: var(--text); text-align: left; text-decoration: none; font: inherit; }
-.ui-card--raised-2 { background: var(--raised-2); box-shadow: var(--shadow-raised-2); }
+.ui-card--raised-2 { background: var(--raised-2); box-shadow: var(--shadow-raised); }
 .ui-card--flat { background: transparent; box-shadow: none; }
 .ui-card > :first-child { margin-top: 0; } .ui-card > :last-child { margin-bottom: 0; }
 .ui-card--tap { cursor: pointer; transition: transform var(--dur-1) var(--ease-standard), background-color var(--dur-1) var(--ease-standard); }
@@ -139,13 +140,27 @@
 .ui-stat--danger .ui-stat-value { color: var(--danger-text); }
 @media (max-width: 340px) { .ui-stat-grid { grid-template-columns: minmax(0, 1fr); } }
 
+/* ── Depth ───────────────────────────────────────────────────────────────
+   Every raised surface sits exactly one step above whatever is behind it.
+   Dark: Mist steps only (bg < mist-1 < mist-2 < mist-3), no shadow, no glow. Each surface re-declares
+   --raised/--raised-2 for its children, so a card, input or segment inside a card or section lifts to
+   mist-2 and anything inside a sheet or dialog (mist-2) lifts to mist-3 instead of sinking below it.
+   Light: the same tokens carry --shadow-raised (1 px y, 2 px blur, 4% ink). */
+:root:not([data-theme="light"]) :is(.ui-section-body, .ui-card, .ui-empty, .ui-stat, .resource-list, .account-summary, .feed-post, .badge-tile, .recap-card, .workout-live, .goal-home-note) > * {
+  --raised: var(--mist-2); --raised-2: var(--mist-3); --raised-pressed: var(--mist-3); }
+:root:not([data-theme="light"]) :is(.ui-sheet, .ui-dialog) > *,
+:root:not([data-theme="light"]) :is(.ui-sheet, .ui-dialog) :is(.ui-section-body, .ui-card, .ui-empty, .ui-stat, .resource-list) > * {
+  --raised: var(--mist-3); --raised-2: var(--mist-3); --raised-pressed: var(--mist-3); }
+
 /* ── Tab bar ─────────────────────────────────────────────────────────── */
 .ui-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; flex: 0 0 auto; align-items: stretch;
   padding: var(--sp-1) max(var(--sp-2), var(--safe-right)) calc(var(--sp-1) + var(--safe-bottom)) max(var(--sp-2), var(--safe-left));
   border-top: 1px solid var(--line); background: var(--bg); }
 @supports (backdrop-filter: blur(1px)) { .ui-tabs { background: var(--bg-glass); backdrop-filter: blur(16px); } }
 .ui-tabs > a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-1); min-width: 0; min-height: 60px; padding: var(--sp-1) 0;
-  color: var(--text-3); font: 600 var(--fs-caption)/var(--lh-caption) var(--font-body); text-decoration: none; overflow-wrap: anywhere; text-align: center; }
+  color: var(--text-3); font: 600 min(var(--fs-caption), 14px)/1.2 var(--font-body); text-decoration: none; overflow-wrap: normal; word-break: keep-all; hyphens: none; text-align: center; }
+/* Tab labels are fixed chrome: capped near 117% so one word ("Community") never splits across lines on a 360 px phone.
+   The icon and the 60 px target carry the destination at any font scale; TalkBack reads the full label. */
 .ui-tab-icon { position: relative; display: grid; place-items: center; width: 56px; height: 30px; border-radius: var(--r-pill);
   transition: background-color var(--dur-1) var(--ease-standard), transform var(--dur-1) var(--ease-standard); }
 .ui-tabs > a:active .ui-tab-icon { transform: scale(.92); }
@@ -164,7 +179,7 @@
 .ui-notice svg { flex: 0 0 20px; width: 20px; height: 20px; }
 .ui-notice--error { background: var(--danger-dim); border-color: rgba(var(--danger-rgb), .32); color: var(--danger-text); }
 .ui-notice--error svg { color: var(--danger-strong); }
-.ui-notice button { min-height: var(--touch); padding: 0 var(--sp-2); border: 0; background: transparent; color: var(--accent); font: 600 var(--fs-body-2)/1 var(--font-body); }
+.ui-notice button { flex: none; max-width: 50%; min-height: var(--touch); padding: 0 var(--sp-2); border: 0; background: transparent; color: var(--accent); font: 600 var(--fs-body-2)/1 var(--font-body); }
 .ui-notice--error button { color: var(--danger-text); }
 
 .ui-toast { position: fixed; z-index: 60; left: max(16px, var(--safe-left)); right: max(16px, var(--safe-right)); top: calc(12px + var(--safe-top));
@@ -213,11 +228,21 @@
 
 .ui-empty { display: grid; justify-items: start; gap: var(--sp-2); margin-block: var(--sp-4); padding: var(--sp-6) var(--sp-5);
   border: 1px solid var(--line); border-radius: var(--r-card); background: var(--raised); box-shadow: var(--shadow-raised); }
-.ui-empty > svg { color: var(--accent); margin-bottom: var(--sp-2); }
+.ui-skip:not(:focus-visible) { position: absolute; width: 1px; height: 1px; min-height: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.ui-skip:focus-visible { justify-self: start; min-height: var(--touch); margin-top: var(--sp-2); padding: 0 var(--sp-4); border-radius: var(--r-control); background: var(--raised-2); color: var(--accent); font: 600 var(--fs-body-2)/1.2 var(--font-body); }
+.ui-empty-text { display: grid; gap: var(--sp-2); min-width: 0; }
+/* Empty-state illustrations: pine line + --illo-2 (Cream dark, Clay light); flat, decorative. */
+.ui-illo { flex: none; max-width: 120px; max-height: 120px; color: var(--accent); }
+.ui-illo-2 { stroke: var(--illo-2); }
+.ui-empty > .ui-illo { margin-bottom: var(--sp-2); }
+.ui-error--offline > .ui-illo { margin-bottom: var(--sp-2); }
 .ui-empty h2 { margin: 0; font: 600 var(--fs-title-2)/var(--lh-title-2) var(--font-body); color: var(--text); }
 .ui-empty p { margin: 0; color: var(--text-2); font-size: var(--fs-body-2); line-height: var(--lh-body-2); max-width: 34ch; }
 .ui-empty > .ui-button { margin-top: var(--sp-3); }
 .ui-empty--compact { padding: 0; border: 0; background: none; box-shadow: none; margin-block: var(--sp-2); }
+.ui-empty--compact:has(> .ui-illo) { grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: var(--sp-4); }
+.ui-empty--compact > .ui-illo { margin: 0; }
+.ui-empty--compact > :not(.ui-illo, .ui-empty-text) { grid-column: 1 / -1; }
 .ui-error { display: grid; justify-items: start; gap: var(--sp-1); margin-block: var(--sp-3); }
 .ui-error > h2 { margin: 0; font: 600 var(--fs-title-2)/var(--lh-title-2) var(--font-body); }
 .ui-error > .ui-notice { width: 100%; margin-bottom: var(--sp-1); }
@@ -254,6 +279,8 @@
 .ui-banner { animation: banner-in var(--dur-2) var(--ease-decelerate); position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: var(--sp-2);
   margin: calc(-1 * var(--sp-4)) calc(-1 * var(--gutter)) var(--sp-4); padding: var(--sp-2) var(--gutter); min-height: var(--touch);
   border-bottom: 1px solid var(--line); background: var(--raised-2); color: var(--text-2); font-size: var(--fs-body-2); line-height: var(--lh-body-2); overflow-wrap: anywhere; }
+/* The full-bleed map has no page gutter to bleed into, so banners there sit flush instead of overflowing. */
+.ui-screen:has(.route-page:not([hidden]) .map-page) .ui-banner { position: relative; margin: 0; }
 .ui-banner > span { flex: 1; min-width: 0; }
 .ui-banner svg { flex: 0 0 20px; width: 20px; height: 20px; color: var(--text-2); }
 .ui-banner--warn svg, .ui-banner--offline svg { color: var(--warn); }

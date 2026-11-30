@@ -15,7 +15,7 @@ export function RunnerPage() {
   return <section className="community-page"><h1>Runner</h1>
     {data.phase === 'loading' && !p && <Skeleton shape="row" lines={2} label="Loading profile…"/>}
     {data.phase === 'error' && !hidden && <ErrorState onRetry={data.reload}>{data.error}</ErrorState>}
-    {hidden && <EmptyState title="This profile is not available">It may be private, followers-only, or no longer exist.</EmptyState>}
+    {hidden && <EmptyState art="search" title="This profile is not available">It may be private, followers-only, or no longer exist.</EmptyState>}
     {p && <Section><div className="person-row"><Avatar id={p.avatarId || 0} color={p.avatarColor} size={56}/>
       <div className="person-name"><strong dir="auto">{p.displayName}</strong>{p.homeRegion && <span className="small">{p.homeRegion.name}</span>}</div>
       <FollowButton person={{ id: p.id, displayName: p.displayName, following: v?.following, requested: v?.requested }}/></div>

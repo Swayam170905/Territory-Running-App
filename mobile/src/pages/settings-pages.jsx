@@ -123,7 +123,7 @@ export function MethodsPage() {
     {data.phase === 'loading' && <Skeleton label="Loading sign-in methods…"/>}
     {data.phase === 'error' && <ErrorState onRetry={data.reload} label="Try again">{data.error}</ErrorState>}
     {data.phase === 'ready' && <>
-      {data.value.identities.length ? <ul className="resource-list">{data.value.identities.map(identity => <li key={identity.id}><strong>{identity.provider === 'PASSWORD' ? 'Password' : 'Google'}</strong><span>Linked to your account</span></li>)}</ul> : <EmptyState title="No sign-in methods found">Go back and open this screen again. If it stays empty, sign out and sign in again.</EmptyState>}
+      {data.value.identities.length ? <ul className="resource-list">{data.value.identities.map(identity => <li key={identity.id}><strong>{identity.provider === 'PASSWORD' ? 'Password' : 'Google'}</strong><span>Linked to your account</span></li>)}</ul> : <EmptyState art="search" title="No sign-in methods found">Go back and open this screen again. If it stays empty, sign out and sign in again.</EmptyState>}
       {data.value.identities.length === 1 && <p className="small">Only one sign-in method is linked. Keep access to that method, or add another.</p>}
       {!data.value.identities.some(identity => identity.provider === 'GOOGLE') && <GoogleButton link onLinked={() => { setLinked(true); data.reload(); }} />}
       <Notice>{linked ? 'Google is linked to your account.' : ''}</Notice>
@@ -148,7 +148,7 @@ export function SessionsPage() {
       <strong>{session.deviceLabel}</strong><span>{session.current ? 'This device' : 'Another signed-in device'}</span>
       <span className="small">Started {new Date(session.createdAt).toLocaleString()}<br />Last used {new Date(session.lastUsedAt).toLocaleString()}</span>
       {!session.current && <Button variant="secondary" size="sm" disabled={Boolean(revoking)} onClick={() => revoke(session.id)}>{revoking === session.id ? 'Revoking…' : 'Revoke'}</Button>}
-    </li>)}</ul> : <EmptyState title="No sessions found">Sign out and sign in again to refresh this list.</EmptyState>)}
+    </li>)}</ul> : <EmptyState art="search" title="No sessions found">Sign out and sign in again to refresh this list.</EmptyState>)}
     <Notice error>{error}</Notice><Notice>{message}</Notice>
   </section>;
 }

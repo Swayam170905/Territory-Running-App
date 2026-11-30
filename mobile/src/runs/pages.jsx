@@ -63,7 +63,7 @@ export function RunPage(){
  return <><section className="run-page"><h1>{state.recovery?'Your saved run':state.state==='PAUSED'?'Run paused':'Run'}</h1>
    {notice&&<InlineNotice error={Boolean(state.error)}>{notice}</InlineNotice>}
    {!state.available&&!state.error&&<Skeleton label="Opening encrypted run storage…"/>}
-   {idle&&<EmptyState title="Take it outside">GPS records your route and claims the hexes you cover. Treadmill and indoor runs record time only, with no distance or territory.</EmptyState>}
+   {idle&&<EmptyState art="runs" title="Take it outside">GPS records your route and claims the hexes you cover. Treadmill and indoor runs record time only, with no distance or territory.</EmptyState>}
    {active&&<div className="run-live"><span className={`gps-chip ${state.weakGps?'gps-chip--weak':state.gettingGps?'gps-chip--wait':state.state==='PAUSED'?'gps-chip--paused':''}`} role="status">{state.weakGps?'Weak GPS':state.gettingGps?'Waiting for GPS':state.state==='PAUSED'?'Paused':'GPS good'}</span><LiveLossBanner/><Stats distanceM={state.distanceM} durationS={state.elapsedMs/1000} units={units}/><PaceTargetChip/><WorkoutPanel/>
      {state.simulated&&<InlineNotice>Simulated desk run. These points are marked mock and are not a real outdoor run.</InlineNotice>}
      <LivePanel units={units}/>
@@ -107,7 +107,7 @@ export function RunSummaryPage(){
    <p className="small" role="status">{run?'All saved':state.sync==='uploading'?'Uploading saved points…':'Waiting for signal. Keep this app installed; saved points are encrypted.'}</p>
    <DeadRunNotice recorder={recorder} state={state}/>
    {state.error&&!state.deadRun&&<InlineNotice error>{state.error}</InlineNotice>}{!run&&!state.deadRun&&<Button variant="secondary" block onClick={safe(recorder.retry)}>Retry upload</Button>}{run&&<ShareRun run={run} units={units}/>}
-   </>:<><Hero title="Run summary"/><EmptyState title="Your runs are in history">No finished run is waiting on this phone.</EmptyState></>}
+   </>:<><Hero title="Run summary"/><EmptyState art="runs" title="Your runs are in history">No finished run is waiting on this phone.</EmptyState></>}
    <Section>{run&&<ListRow to={`/run/history/${run.id}`} label="View run detail"/>}<ListRow to="/run/history" label="Run history"/></Section>
    </section><ActionBar><Button block to="/home">Done</Button></ActionBar></>;
 }
@@ -129,7 +129,7 @@ export function RunHistoryPage(){
  useEffect(()=>{let live=true;Promise.resolve().then(()=>{if(live)load();});return()=>{live=false;};},[load,attempt]);
  return <section><h1>Run history</h1>{session.status==='offline'&&<InlineNotice>Offline. Your pending run remains encrypted on this phone; history needs a connection.</InlineNotice>}
    <HistoryFilters filter={filter} onChange={setFilter}/>{data.phase==='loading'&&<Skeleton label="Loading your runs…"/>}{data.phase==='error'&&<ErrorState onRetry={()=>setAttempt(n=>n+1)}>{data.error}</ErrorState>}
-   {!data.runs.length&&data.phase==='ready'&&filtered&&<EmptyState title="No runs match" action={<Button variant="secondary" onClick={()=>setFilter({period:'',distance:'',status:''})}>Clear filters</Button>}>Try a wider period or distance.</EmptyState>}{!data.runs.length&&data.phase==='ready'&&!filtered&&<EmptyState title="Your first run starts here" action={<Button to="/run">Open Run</Button>}>Finished runs appear after upload. They stay private to your account in this build.</EmptyState>}
+   {!data.runs.length&&data.phase==='ready'&&filtered&&<EmptyState art="history" title="No runs match" action={<Button variant="secondary" onClick={()=>setFilter({period:'',distance:'',status:''})}>Clear filters</Button>}>Try a wider period or distance.</EmptyState>}{!data.runs.length&&data.phase==='ready'&&!filtered&&<EmptyState art="runs" title="Your first run starts here" action={<Button to="/run">Open Run</Button>}>Finished runs appear after upload. They stay private to your account in this build.</EmptyState>}
    <Section>{data.runs.map(run=><ListRow key={run.id} to={`/run/history/${run.id}`} label={new Date(run.startedAt).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'})} value={distanceLabel(run.distanceM,units)}><small className="row-support">{timeLabel(run.durationS)} · {run.mockGps?'Mock GPS · ':''}{statusLabel(run.status)}</small></ListRow>)}</Section>
    {data.cursor&&<Button variant="secondary" block loading={data.phase==='more'} onClick={()=>load(data.cursor)}>Load more runs</Button>}
  </section>;

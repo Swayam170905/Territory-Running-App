@@ -1,4 +1,5 @@
-const paths = {
+// Shared path data: the empty-state illustrations (illustrations.jsx) reuse these, scaled up.
+export const paths = {
   back: 'm14 5-7 7 7 7M7 12h14', chevron: 'm9 5 7 7-7 7', close: 'm6 6 12 12M6 18 18 6',
   check: 'm5 12 4 4L19 6', eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Zm10-3a3 3 0 1 0 0 6 3 3 0 0 0 0-6',
   'eye-off': 'm3 3 18 18M10 5c6-1 12 7 12 7s-1 2-3 4M6 6c-3 2-4 6-4 6s4 7 10 7c2 0 4-1 5-2M10 10a3 3 0 0 0 4 4',
@@ -23,6 +24,11 @@ const paths = {
   chart: 'M4 20V10m5 10V5m5 15v-7m5 7V8',
   layers: 'm12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5',
   bell: 'M6 17V11a6 6 0 0 1 12 0v6l2 2H4l2-2Zm4 4h4',
+  search: 'M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13Zm4.6-1.9L20 20',
+  shoe: 'M2 17V9l4 1 3-4 4 4 6 2.5a3 3 0 0 1 3 2.8V17H2Zm0 0v2h20v-2M9.5 9.5 11 8m1 3.5 1.5-1.5',
+  filter: 'M3 5h18l-7 8v6l-4 2v-8L3 5Z',
+  cloud: 'M7 19h10a4 4 0 0 0 .7-7.9A6 6 0 0 0 6.2 10 4.5 4.5 0 0 0 7 19Z',
+  medal: 'm7 3 3 7m7-7-3 7m-2 11a5.5 5.5 0 1 0 0-11 5.5 5.5 0 0 0 0 11Zm-1-7 1.5-1v5',
 };
 export function Icon({ name, ...props }) {
   return <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="square" strokeLinejoin="miter" aria-hidden="true" focusable="false" {...props}><path d={paths[name] || paths.chevron} /></svg>;

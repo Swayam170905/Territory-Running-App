@@ -14,7 +14,7 @@ export function SettingsFrame({title,children}) {
   return <section><h1>{title}</h1>{children}</section>;
 }
 export function ResourceState({data,label}) {
-  return data.phase==='loading'?<Skeleton label={`Loading ${label}…`}/>:data.phase==='error'?<ErrorState label="Try again" onRetry={data.reload}>{data.error}</ErrorState>:null;
+  return data.phase==='loading'?<Skeleton label={`Loading ${label}…`}/>:data.phase==='error'?<ErrorState compact label="Try again" onRetry={data.reload}>{data.error}</ErrorState>:null;
 }
 export const HexAvatar = Avatar;
 const profileValues = profile => ({displayName:profile.displayName,avatarId:profile.avatarId,avatarColor:profile.avatarColor,

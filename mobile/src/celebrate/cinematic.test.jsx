@@ -141,6 +141,8 @@ describe('reduced motion', () => {
   });
 });
 
+it('reduced motion: the manager still queues the moment and the takeover opens still (cine--still), with its full announcement', async () => { reduced = true; const { manager } = mount(EVENTS.season); expect(manager.getSnapshot().current?.key).toBe(EVENTS.season.key); expect(await screen.findByRole('dialog', { name: EXPECT.season.title })).toHaveClass('cine--still'); await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(EXPECT.season.announce)); });
+
 describe('sounds and haptics switches', () => {
   it('Celebration sounds off: the takeover still shows, silently; Haptic feedback off: no vibration', async () => {
     writeFeedbackPrefs({ sounds: false, haptics: false });

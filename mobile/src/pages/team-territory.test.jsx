@@ -38,5 +38,5 @@ it('TEAM-TERRITORY a failed load offers retry; an empty board explains how to st
 });
 it('TEAM-TERRITORY empty board', async () => {
   mount({ season, team: { id: 't1', name: 'Pine Pack', colorHex: '#3d7a5c', hexes: 0, rank: null }, members: [], board: [] });
-  expect(await screen.findByText(/No team holds season territory yet/)).toBeTruthy(); expect(screen.getByText('—')).toBeTruthy();
+  expect(await screen.findByText(/No team holds territory yet/)).toBeTruthy(); expect(screen.getByText('—')).toBeTruthy();
 });

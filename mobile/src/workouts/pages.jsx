@@ -16,7 +16,7 @@ export function IntervalsPage({ store, setup = runSetup }) {
   const choose = id => { setup.update({ workoutId: chosen.workoutId === id ? null : id }); show?.(chosen.workoutId === id ? 'Workout removed from your next run.' : 'Workout set for your next run.'); };
   return <><section className="intervals-page"><h1>Interval workouts</h1>
     {!writable && <InlineNotice error>{NOT_SAVED}</InlineNotice>}
-    {templates.length === 0 ? <EmptyState title="No workouts yet" action={<Button to="/workout/intervals/new"><Icon name="plus" width="18" height="18"/>Build a workout</Button>}>
+    {templates.length === 0 ? <EmptyState art="runs" title="No workouts yet" action={<Button to="/workout/intervals/new"><Icon name="plus" width="18" height="18"/>Build a workout</Button>}>
       Repeat a fast stretch by time or distance, with easy recovery in between. Your phone speaks each step as it starts.</EmptyState> : <>
       <ul className="interval-list">{templates.map(t => <li key={t.id}><Card className="interval-card">
         <div className="interval-card-head"><h2 dir="auto">{t.name}</h2>{chosen.workoutId === t.id && <span className="interval-chip">Next run</span>}</div>
@@ -60,7 +60,7 @@ export function IntervalBuilderPage({ store }) {
   const existing = id ? findWorkout(id, store) : null;
   const [form, setForm] = useState(() => existing ? { name: existing.name, repeats: existing.repeats, work: field(existing.work), recovery: field(existing.recovery), warmup: field(existing.warmup), cooldown: field(existing.cooldown) } : DEFAULTS);
   const [errors, setErrors] = useState({});
-  if (id && !existing) return <section><h1>Workout not found</h1><EmptyState title="This workout is gone" action={<Button to="/workout/intervals">Back to workouts</Button>}>It may have been deleted on this phone.</EmptyState></section>;
+  if (id && !existing) return <section><h1>Workout not found</h1><EmptyState art="search" title="This workout is gone" action={<Button to="/workout/intervals">Back to workouts</Button>}>It may have been deleted on this phone.</EmptyState></section>;
   const set = (key, value) => { setForm(f => ({ ...f, [key]: value })); setErrors(e => ({ ...e, [key]: undefined })); };
   const step = (key, required) => {
     const v = form[key];

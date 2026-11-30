@@ -85,7 +85,7 @@ export function GearPage() {
     {!online && <Banner tone="offline">You are offline. You can look at your gear, but not change it.</Banner>}
     {!items && data.phase === 'loading' && <Skeleton shape="row" lines={3} label="Loading gear…"/>}
     {!items && data.phase === 'error' && <ErrorState onRetry={data.reload}>{data.error}</ErrorState>}
-    {items && items.length === 0 && <EmptyState title="Track your shoe mileage">Running shoes wear out after a few hundred kilometres, often before they look old. Add a pair and we count the distance of every run you tag with it, then warn you before they give up on your knees.</EmptyState>}
+    {items && items.length === 0 && <EmptyState art="gear" title="Track your shoe mileage">Running shoes wear out after a few hundred kilometres, often before they look old. Add a pair and we count the distance of every run you tag with it, then warn you before they give up on your knees.</EmptyState>}
     {active.length > 0 && <Section plain title="In use"><ul className="gear-list" aria-label="Shoes in use">{active.map(g => <GearCard key={g.id} gear={g} units={units} onOpen={setPick}/>)}</ul>
       <p className="small gear-note">Mileage counts valid runs only. New runs use your most recent pair; change it on any run with Edit run.</p></Section>}
     {retired.length > 0 && <Section plain title="Retired"><ul className="gear-list" aria-label="Retired shoes">{retired.map(g => <GearCard key={g.id} gear={g} units={units} onOpen={setPick}/>)}</ul></Section>}

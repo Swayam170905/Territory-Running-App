@@ -3,6 +3,6 @@
   <head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" /><title>Territory Run</title>
     <meta name="color-scheme" content="light dark" />
     <!-- Sets data-theme before first paint (no flash). Same rule as src/platform/theme.js. -->
-    <script>(function(){try{var c=localStorage.getItem('tr.theme');if(c!=='light'&&c!=='dark')c='system';var l=c==='light'||(c==='system'&&matchMedia('(prefers-color-scheme: light)').matches);var d=document.documentElement;d.dataset.theme=l?'light':'dark';d.dataset.themeChoice=c}catch(e){document.documentElement.dataset.theme='dark'}})()</script></head>
+    <script>(function(){try{var c=localStorage.getItem('tr.theme');if(c!=='light'&&c!=='dark')c='system';var l=c==='light'||(c==='system'&&matchMedia('(prefers-color-scheme: light)').matches);var d=document.documentElement;d.dataset.theme=l?'light':'dark';d.dataset.themeChoice=c}catch(e){document.documentElement.dataset.theme='dark'}})()</script><script>(function(){try{var t=window.TerritoryDisplay,f=t?Math.min(Math.max(+t.fontScale()||1,.8),3):1;if(f!==1)document.documentElement.style.fontSize=f*100+'%';document.documentElement.dataset.fontScale=f}catch(e){}})()</script></head>
   <body><div id="root"></div><script type="module" src="/src/main.jsx"></script></body>
 </html>

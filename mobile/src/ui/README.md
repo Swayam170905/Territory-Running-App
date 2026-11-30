@@ -83,13 +83,14 @@ hidden from accessibility; every icon-only control has a text name.
 | Toast | `<Success>Profile saved.</Success>` | one app-level message, replacement rather than stacking, dismiss, 4s lifetime; no success banner |
 | InlineNotice | `<InlineNotice error action="Retry" onAction={retry}>Offline.</InlineNotice>` | one compact message, optional action/dismiss; wraps important text instead of truncating; no thick border |
 | Skeleton | `<Skeleton shape="row" lines={3} label="Loading…"/>` | shapes lines/row/card/stat (tile grid) matching the final layout; opacity-only shimmer, static under reduced motion; accessible label |
-| EmptyState | `<EmptyState title="Room to run">…</EmptyState>` | what + why + optional action (secondary unless it is the screen's only action); `compact` drops the hex and the card for use inside a hero or section |
-| ErrorState | `<ErrorState title="Stats unavailable" onRetry={reload}>Cannot connect.</ErrorState>` | optional title, plain failure, Retry when `onRetry` given; existing screens retain “Try again” wording |
+| EmptyState | `<EmptyState art="runs" title="Room to run">…</EmptyState>` | what + why + optional action (secondary unless it is the screen's only action); `art` is required in the app (runs, friends, teams, goals, gear, challenges, notifications, records, history, search, offline); `compact` drops the card and shows the art at 56 px beside the text, for use inside a hero or section |
+| ErrorState | `<ErrorState title="Stats unavailable" onRetry={reload}>Cannot connect.</ErrorState>` | optional title, plain failure, Retry when `onRetry` given; a connection failure shows the offline illustration (`offline` forces it, `compact` hides it inside sections); existing screens retain “Try again” wording |
+| Illustration | `<Illustration name="gear" size={96}/>` or `<NoGearArt/>` | decorative 120-grid line art from `illustrations.jsx`; Pine + `--illo-2`; aria-hidden |
 | Avatar | `<Avatar id={2} color="#1F5A46"/>` | generated hex, decorative; picker buttons provide the name and pressed state |
 | Screen | `<Screen title="Privacy" onBack={back} bottom={tabs}>…</Screen>` | fixed header, own scroll area, scroll hairline, safe insets, optional bottom content |
 | TabBar | `<TabBar tabs={TABS} active="/you"/>` | five labelled 60 px destinations; active = pine icon on an accent-dim pill + full-ink label; unread count on Home; blurred only where `backdrop-filter` exists |
 | RunStats | `<RunStats distance time pace variant="compact"/>` | live: giant high-contrast distance then time/pace; compact: three columns on a card (summary, detail) |
-| Icon | `<Icon name="back"/>` | back, chevron, close, check, eye, eye-off, settings, home, user, warning; own code SVGs |
+| Icon | `<Icon name="back"/>` | back, chevron, close, check, eye, eye-off, settings, home, user, warning, search, shoe, filter, cloud, medal and more (see `icons.jsx`); own code SVGs; the paths are shared with the illustrations |
 
 Motion tokens and keyframes live in `motion.css` (`--dur-1..5` 120/180/240/320/480 ms;
 standard `(.2,0,0,1)`, decelerate `(.05,.7,.1,1)`, accelerate `(.3,0,.8,.15)`).

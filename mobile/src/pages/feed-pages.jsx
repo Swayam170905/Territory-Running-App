@@ -79,7 +79,7 @@ function Feed() {
     try { const r = await auth.api.request(`/api/community/feed?limit=10&cursor=${encodeURIComponent(cursor)}`); setExtra(e => ({ runs: [...e.runs, ...r.runs], cursor: r.nextCursor, busy: false, error: '' })); }
     catch (error) { setExtra(e => ({ ...e, busy: false, error: error?.message || 'Could not load more.' })); }
   };
-  if (!runs.length) return <EmptyState title="Your feed is quiet" action={<Button to="/community" variant="secondary">Find runners to follow</Button>}>Validated runs from people you follow show up here. Only runners with a public or followers-only profile appear.</EmptyState>;
+  if (!runs.length) return <EmptyState art="friends" title="Your feed is quiet" action={<Button to="/community" variant="secondary">Find runners to follow</Button>}>Validated runs from people you follow show up here. Only runners with a public or followers-only profile appear.</EmptyState>;
   return <>{runs.map(r => <ActivityCard key={r.id} run={r} onHide={x => setHidden(h => [...h, x.runner.id])}/>)}
     {extra.error && <p role="alert" className="form-error">{extra.error}</p>}
     {cursor && <Button variant="secondary" block loading={extra.busy} onClick={more}>Load more</Button>}</>;
@@ -99,8 +99,8 @@ export function todayStatus(streak, now = new Date()) {
 function HeroTerritory() {
   const { auth } = useAuth(), load = useCallback(() => auth.api.request('/api/territory/me?limit=200'), [auth]), data = useResource(load), v = data.value;
   if (data.phase === 'loading' && !v) return <Skeleton shape="stat" lines={2} label="Loading your territory…"/>;
-  if (data.phase === 'error' && !v) return <ErrorState onRetry={data.reload} label="Try again">{data.error}</ErrorState>;
-  if (!v.count || !Array.isArray(v.hexes)) return <EmptyState compact title="No territory yet">Every area you run through becomes yours until someone takes it.</EmptyState>;
+  if (data.phase === 'error' && !v) return <ErrorState compact onRetry={data.reload} label="Try again">{data.error}</ErrorState>;
+  if (!v.count || !Array.isArray(v.hexes)) return <EmptyState art="runs" compact title="No territory yet">Every area you run through becomes yours until someone takes it.</EmptyState>;
   const weekAgo = Date.now() - 7 * 86400000, complete = !v.nextCursor;
   const gained = complete ? v.hexes.filter(h => +new Date(h.claimedAt) >= weekAgo).length : null;
   const cooling = complete ? v.hexes.filter(h => h.onCooldown).length : null;
@@ -119,8 +119,8 @@ function WeekChart({ onStatus }) {
   const hasRuns = Boolean(v?.totals?.runs && Array.isArray(v.series));
   return <Section plain title="This week" aside={hasRuns ? `${distanceLabel(v.totals.distanceM, units)} in ${v.totals.runs} ${v.totals.runs === 1 ? 'run' : 'runs'}` : undefined}>
     {data.phase === 'loading' && !v ? <Skeleton shape="card" label="Loading this week…"/>
-      : data.phase === 'error' && !v ? <ErrorState onRetry={data.reload} label="Try again">{data.error}</ErrorState>
-        : !hasRuns ? <EmptyState compact title="No runs this week">Your distance for the last 7 days shows up here after a valid run.</EmptyState>
+      : data.phase === 'error' && !v ? <ErrorState compact onRetry={data.reload} label="Try again">{data.error}</ErrorState>
+        : !hasRuns ? <EmptyState art="runs" compact title="No runs this week">Your distance for the last 7 days shows up here after a valid run.</EmptyState>
           : <BarChart series={v.series} bucket={v.bucket} units={units}/>}
   </Section>;
 }
