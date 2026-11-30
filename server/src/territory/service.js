@@ -2,11 +2,13 @@
 const h3=require('h3-js');
 const {Prisma}=require('@prisma/client');
 const {currentAccount,publicError}=require('../profile/common');
-const {canView}=require('../profile/privacy');
-const {haversine}=require('../runs/math');
+const {canView,homeCentre,inHomeArea}=require('../profile/privacy');
 const {coveringRanges}=require('./bbox');
-const {toCell}=require('./cells');
-const MAX_SPAN_DEG=0.1,MAX_MAP_CELLS=5000;
+const {toCell,toIndex}=require('./cells');
+const {regionOfHex}=require('./regions');
+const {planRoute,PlanError}=require('./plan');
+const {databaseNow}=require('../auth/session-core');
+const MAX_SPAN_DEG=0.1,MAX_MAP_CELLS=5000,LIVE_LOOKBACK_MS=6*3600000,RUN_MAX_MS=86400000;
 const fail=(status,code,message)=>{throw publicError(status,code,message);};
 function createTerritoryService({prisma}){
   const read=(req,task)=>prisma.$transaction(async tx=>task(tx,await currentAccount(tx,req)),{timeout:20000});
@@ -36,8 +38,8 @@ function createTerritoryService({prisma}){
       const cell=BigInt(r.h3).toString(16);if(!inBox(cell,box))continue;
       const own=r.owner_id===user.id;
       if(!own&&r.home_hex){// owners may hide territory around their home from everyone else
-        let home=homes.get(r.home_hex);if(!home){try{home=h3.cellToLatLng(BigInt(r.home_hex).toString(16));}catch{home=null;}homes.set(r.home_hex,home);}
-        const [lat,lng]=h3.cellToLatLng(cell);if(home&&haversine({lat,lng},{lat:home[0],lng:home[1]})<=r.hide_radius_m)continue;
+        const hk=r.home_hex+':'+r.hide_radius_m;let home=homes.get(hk);if(home===undefined){home=homeCentre({homeHex:r.home_hex,hideRadiusM:r.hide_radius_m});homes.set(hk,home);}
+        const [lat,lng]=h3.cellToLatLng(cell);if(inHomeArea(home,{lat,lng}))continue;
       }
       if(hexes.length>=MAX_MAP_CELLS){truncated=true;break;}
       const target={id:r.owner_id,displayName:r.display_name,deletionAt:r.deletion_at,suspendedAt:r.suspended_at,privacy:{profileVisibility:r.profile_visibility||'PRIVATE'}};
@@ -65,6 +67,39 @@ function createTerritoryService({prisma}){
       reasons:run.runSignals?.summary?.validation?.reasons||[],flags,
       badges:codes.length?(await tx.badge.findMany({where:{code:{in:codes}},select:{code:true,name:true,description:true}})):[]};
   });
-  return {mine,map,claim};
+  // Cells other runners captured from me since `since` (capped at 6 h back). Counts and a region name only:
+  // never who took them. The run window bound lets the partial VALID index on runs.started_at do the work
+  // (run_hexes has no prev_owner_id index and the schema is frozen). Polled by the Run screen while recording.
+  const liveLosses=(req,{since})=>read(req,async(tx,user)=>{
+    const now=await databaseNow(tx);
+    if(+since>+now+60000)fail(400,'INVALID_INPUT','Check the supplied time.');
+    const from=new Date(Math.max(+since,+now-LIVE_LOOKBACK_MS));
+    const [row]=await tx.$queryRaw`
+      SELECT count(*)::int AS lost, max(rh.created_at) AS latest, min(rh.h3_index)::text AS cell
+      FROM runs r JOIN run_hexes rh ON rh.run_id=r.id
+      WHERE r.status='VALID' AND r.deleted_at IS NULL AND r.started_at>${new Date(+from-RUN_MAX_MS)} AND r.user_id<>${user.id}::uuid
+        AND rh.prev_owner_id=${user.id}::uuid AND rh.outcome='CAPTURED' AND rh.created_at>${from}`;
+    const prefs=await tx.notificationPreference.findUnique({where:{userId:user.id},select:{hexLost:true}});
+    const region=row.lost?await regionOfHex(tx,row.cell):null;
+    // cell: one of the runner's own lost hexes (lowest index) for the Run screen mini-map; never the capturer.
+    return {lost:row.lost,region:region?.name||null,cell:row.lost?toCell(row.cell):null,latestAt:row.latest||null,since:from,serverTime:now,muted:prefs?.hexLost===false};
+  });
+  // Straight-line planner: the ordered cell chain plus whether each cell is yours, another runner's, free or
+  // restricted right now (owners are never named; the map already shows the same status to any runner).
+  const routePlan=(req,input)=>read(req,async(tx,user)=>{
+    let route;
+    try{route=planRoute(input.waypoints);}catch(e){if(e instanceof PlanError)fail(400,e.code,e.message);throw e;}
+    const ids=route.cells.map(c=>toIndex(c).toString()),status=new Map();
+    for(let i=0;i<ids.length;i+=1000){
+      const chunk=ids.slice(i,i+1000);
+      const owned=await tx.$queryRaw`SELECT h3_index::text AS h3, owner_id::text AS owner FROM hex_ownership WHERE h3_index = ANY(${chunk}::bigint[])`;
+      for(const o of owned)status.set(o.h3,o.owner===user.id?'mine':'other');
+      const zones=await tx.$queryRaw`SELECT DISTINCT z.h3_index::text AS h3 FROM restricted_zone_hexes z JOIN restricted_zones rz ON rz.id=z.zone_id WHERE rz.active AND z.h3_index = ANY(${chunk}::bigint[])`;
+      for(const z of zones)status.set(z.h3,'restricted');
+    }
+    const summary={mine:0,other:0,free:0,restricted:0},cells=route.cells.map((h3Cell,i)=>{const s=status.get(ids[i])||'free';summary[s]+=1;return {h3:h3Cell,status:s};});
+    return {cells,distanceM:route.distanceM,summary};
+  });
+  return {mine,map,claim,liveLosses,routePlan};
 }
 module.exports={createTerritoryService,MAX_SPAN_DEG,MAX_MAP_CELLS};

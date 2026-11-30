@@ -42,6 +42,14 @@ function createDeletionService({prisma,config,jobs,exports,mailer,clock=()=>new 
       await tx.$executeRaw`UPDATE notifications SET title='Account activity',body=NULL
         WHERE user_id<>${user.id}::uuid AND (audit_note_mentions_account(title,${context}::jsonb)
           OR audit_note_mentions_account(body,${context}::jsonb))`;
+      // Reports have no cascading foreign key to their targets: erase every report about this account, its
+      // runs and its comments, and strip the free-text note from reports this account filed (the reporter id is SET NULL).
+      await tx.$executeRaw`DELETE FROM content_reports WHERE
+        (target_type='USER' AND target_id=${user.id}::uuid)
+        OR (target_type='RUN' AND target_id IN (SELECT id FROM runs WHERE user_id=${user.id}::uuid))
+        OR (target_type='COMMENT' AND target_id IN (SELECT c.id FROM run_comments c JOIN runs r ON r.id=c.run_id
+          WHERE c.user_id=${user.id}::uuid OR r.user_id=${user.id}::uuid))`;
+      await tx.$executeRaw`UPDATE content_reports SET note=NULL WHERE reporter_id=${user.id}::uuid`;
       await tx.runHex.updateMany({where:{prevOwnerId:user.id},data:{prevOwnerId:null}});
       await tx.loginAttempt.deleteMany({where:{email:{in:emails,mode:'insensitive'}}});
       const activeMembership=await tx.teamMember.findUnique({where:{userId:user.id}});

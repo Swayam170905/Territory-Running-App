@@ -54,7 +54,7 @@ export function ExportPage({sharing=exportShare}) {
   }
   return <SettingsFrame title="Export my data"><p>Your JSON file includes your profile, consent history, runs and points, flags, team and notifications. Other runners are labelled Runner.</p>
     <p>It is available for 24 hours, one export at a time. Sharing uses a temporary app-cache file, removed when you return from sharing. Keep the copy private; it may contain your routes.</p>
-    {!job&&<EmptyState compact title="No export requested yet">Requesting again reuses an export that is still active.</EmptyState>}
+    {!job&&<EmptyState art="history" compact title="No export requested yet">Requesting again reuses an export that is still active.</EmptyState>}
     <div className="stack"><Button disabled={busy} onClick={requestExport}>{busy?'Working…':'Request export'}</Button>
       {job&&<><p className="small">Available until {new Date(job.expiresAt).toLocaleString()}</p><Button variant="secondary" disabled={busy} onClick={check}>Check export</Button></>}
       {payload&&<Button disabled={busy} onClick={share}>Share JSON</Button>}
@@ -88,10 +88,10 @@ export function DeletePage() {
         {methods.value.identities.some(r=>r.provider==='PASSWORD')&&methods.value.identities.some(r=>r.provider==='GOOGLE')&&<><label htmlFor="deleteMethod">Confirm with</label><select id="deleteMethod" value={method} onChange={e=>setMethod(e.target.value)}><option value="password">Password</option><option value="google">Fresh Google sign-in</option></select></>}
         {methods.value.identities.some(r=>r.provider==='PASSWORD')&&method==='password'?<TextField id="deletePassword" label="Password" error={fieldErrors.password} name="password" type="password" autoComplete="current-password"/>:<p>A fresh native Google account picker opens after you confirm. Choose the Google account linked to this account.</p>}
         <TextField id="confirmation" label="Type DELETE" error={fieldErrors.confirmation} name="confirmation" autoComplete="off" autoCapitalize="characters" spellCheck={false}/>
-        <Button variant="destructive" type="submit">{busy?'Deleting…':'Delete my account'}</Button>
+        <Button variant="danger" type="submit">{busy?'Deleting…':'Delete my account'}</Button>
       </>}
     </fieldset></form>}{stage==='unsent'&&<Dialog title="Erase unsent data too?" onClose={()=>{setRequest(null);setStage('form');}}><p>There is encrypted unsent data on this phone. Deleting this account also permanently erases that data. It cannot be recovered.</p>
-      <Button variant="destructive" disabled={busy} onClick={()=>finish({...request,eraseUnsent:true})}>{busy?'Deleting…':'Yes, erase unsent data and delete account'}</Button>
+      <Button variant="danger" disabled={busy} onClick={()=>finish({...request,eraseUnsent:true})}>{busy?'Deleting…':'Yes, erase unsent data and delete account'}</Button>
       <Button variant="secondary" disabled={busy} onClick={()=>{setRequest(null);setStage('form');}}>Keep account and data</Button>
     </Dialog>}<Notice error>{error}</Notice></SettingsFrame>;
 }

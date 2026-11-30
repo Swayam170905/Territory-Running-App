@@ -58,3 +58,27 @@ test('bbox: every cell inside random map boxes (including parent-boundary clips)
     }
   }
 });
+test('anti-cheat: sustained-window speed is VEHICLE_PATTERN below the hard cap and SPEED_LIMIT above it',()=>{
+  const settings={max_speed_mps:8.5,sustained_speed_mps:7,sustained_window_s:60};
+  const base={run:{mockGps:false},points:[fix(0,1,1)],summary:{distanceM:1000,durationS:400,outlierSeqs:[],peakWindowMps:6.9}};
+  assert.deepEqual(evaluateRun(base,settings),[]);
+  assert.deepEqual(evaluateRun({...base,summary:{...base.summary,peakWindowMps:7.4}},settings).map(r=>r.reason),['VEHICLE_PATTERN']);
+  assert.deepEqual(evaluateRun({...base,summary:{...base.summary,peakWindowMps:9}},settings).map(r=>r.reason),['SPEED_LIMIT']);
+  assert.deepEqual(evaluateRun({...base,summary:{...base.summary,durationS:100,peakWindowMps:9}},settings).map(r=>r.reason),['SPEED_LIMIT']);
+  assert.deepEqual(evaluateRun({...base,summary:{distanceM:1000,durationS:400,outlierSeqs:[]}},settings),[]);
+});
+
+test('home area: hides route points and territory inside the radius for others, splits segments, null home shows all',()=>{
+  const {homeCentre,inHomeArea,hideHomeFromSegments}=require('../src/profile/privacy');
+  const homeHex=BigInt('0x'+h3.latLngToCell(12.9716,77.5946,11));
+  const home=homeCentre({homeHex,hideRadiusM:200});
+  assert.ok(Math.abs(home.lat-12.9716)<0.001&&home.radiusM===200);
+  assert.equal(homeCentre({homeHex:null,hideRadiusM:200}),null);
+  const at=(dLat)=>({lat:home.lat+dLat,lng:home.lng});
+  assert.ok(inHomeArea(home,at(0.0015)));assert.ok(!inHomeArea(home,at(0.003)));assert.ok(!inHomeArea(null,at(0)));
+  const route=[[at(0.0005),at(0.001),at(0.004),at(0.005),at(0.0012),at(0.006)]];
+  const out=hideHomeFromSegments(route,home);
+  assert.deepEqual(out.map(s=>s.length),[2,1]);assert.deepEqual(out[0],[at(0.004),at(0.005)]);
+  assert.equal(hideHomeFromSegments(route,null),route);
+  assert.deepEqual(hideHomeFromSegments([[at(0),at(0.001)]],home),[]);
+});

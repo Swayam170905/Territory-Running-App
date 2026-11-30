@@ -30,11 +30,14 @@ function createProfileService({prisma}) {
   }
   async function publicProfile(req,id) {
     const target=await prisma.user.findUnique({where:{id},select:{...select,deletionAt:true,suspendedAt:true,
-      privacy:{select:{profileVisibility:true}},followers:{where:{followerId:req.authUser.id},select:{followerId:true},take:1}}});
-    if(!canView(req.authUser,target,{isFollower:!!target?.followers.length}))
+      privacy:{select:{profileVisibility:true}},followers:{where:{followerId:req.authUser.id},select:{status:true},take:1}}});
+    // A block in either direction hides the profile exactly like a missing one.
+    const blocked=target&&await prisma.userBlock.findFirst({where:{OR:[{blockerId:req.authUser.id,blockedId:id},{blockerId:id,blockedId:req.authUser.id}]},select:{blockerId:true}});
+    if(blocked||!canView(req.authUser,target,{isFollower:target?.followers[0]?.status==='ACCEPTED'}))
       throw publicError(404,'NOT_FOUND','The requested profile was not found.');
     const {deletionAt:_deleted,suspendedAt:_suspended,privacy:_privacy,followers:_followers,...profile}=target;
-    return {profile};
+    const status=_followers[0]?.status;
+    return {profile,viewer:{following:status==='ACCEPTED',requested:status==='PENDING'}};
   }
   async function history(req,id) {
     if(req.authRole!=='ADMIN')throw publicError(403,'FORBIDDEN','Administrator access is required.');

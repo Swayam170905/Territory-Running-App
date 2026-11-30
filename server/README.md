@@ -549,7 +549,7 @@ same transaction and account-work lock. The run ends as:
 
 | Status | When | Effect |
 |---|---|---|
-| `FLAGGED` | mock location, average speed above `max_speed_mps`, or 3+ impossible GPS jumps | `run_flags` rows (`MOCK_LOCATION`, `SPEED_LIMIT`, `GPS_JUMP`), nothing claimed, `user_stats` untouched |
+| `FLAGGED` | mock location, average speed above `max_speed_mps`, speed above `sustained_speed_mps` (default 7.0 m/s) over any `sustained_window_s` (default 60 s) window (`VEHICLE_PATTERN`; `SPEED_LIMIT` if also above `max_speed_mps`), or 3+ impossible GPS jumps | `run_flags` rows (`MOCK_LOCATION`, `SPEED_LIMIT`, `GPS_JUMP`), nothing claimed, `user_stats` untouched |
 | `REJECTED` | under 100 m of accepted movement (`TOO_SHORT`) | nothing claimed, no flag, run can still be discarded |
 | `VALID` | otherwise | cells claimed, `user_stats` updated |
 
@@ -578,3 +578,14 @@ Endpoints (all authenticated, owner-scoped or privacy-filtered):
 - `GET /api/community/leaderboard?metric=hexes|distance|runs&period=week|month|season|all&scope=global|following|team&limit&offset` — derived at read time (hexes from `hex_ownership`, distance/runs from VALID runs); only runners with `appear_on_leaderboards`; limit capped at 50. `season_scores` is never written live.
 - `GET /api/community/season`, `/feed`, `/search`, `/team-leaderboard`; `GET /api/me/followers|following`; `PUT|DELETE /api/users/:id/follow` (max 500 following, private profiles cannot be followed).
 - Teams: `GET /api/teams/me`, `/teams/me/members`; `POST /api/teams`, `/teams/join`, `/teams/leave`; `DELETE /api/teams/me/members/:id` (captain). Max 50 members, enforced under an advisory lock.
+
+## Seasons admin script
+Season transitions are manual (no cron, no HTTP route). Run from `server/` with `DATABASE_URL` set:
+```
+node scripts/season.js list
+node scripts/season.js create --name "Monsoon 2026" --starts 2026-09-01T00:00:00Z --ends 2026-11-01T00:00:00Z
+node scripts/season.js start --name "Monsoon 2026"     # UPCOMING -> ACTIVE (one ACTIVE season at a time)
+node scripts/season.js end --name "Monsoon 2026" --dry-run   # validates the arguments only, writes nothing
+node scripts/season.js end --name "Monsoon 2026"       # ACTIVE -> ENDED, writes season_scores, notifies the top 10
+```
+`end` is idempotent. Push is sent only when FCM is configured; otherwise rows appear in-app only.

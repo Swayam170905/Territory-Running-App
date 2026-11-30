@@ -8,7 +8,9 @@
   },
   "scripts": {
     "dev": "vite --host 127.0.0.1",
+    "prebuild": "node scripts/build-sounds.mjs",
     "build": "vite build",
+    "sounds:build": "node scripts/build-sounds.mjs",
     "test": "vitest run",
     "lint": "eslint .",
     "apk:debug": "TERRITORY_DEBUG_BUILD=true bash ../scripts/apk-debug.sh",
@@ -27,6 +29,7 @@
     "@capacitor/core": "8.6.0",
     "@capacitor/filesystem": "8.1.5",
     "@capacitor/keyboard": "8.0.6",
+    "@capacitor/push-notifications": "8.1.3",
     "@capacitor/share": "8.0.3",
     "@capacitor/splash-screen": "8.0.2",
     "@capawesome/capacitor-google-sign-in": "0.1.4",

@@ -5,7 +5,7 @@ import { MemoryRouter } from 'react-router';
 import { AuthContext } from '../auth/context.jsx';
 import { ApiError } from '../auth/errors.js';
 import { session } from '../auth/test-helpers.js';
-import { StatsPage, newlyEarned } from './pages.jsx';
+import { StatsPage, NewRecordsMoment, newlyEarned, recordLine } from './pages.jsx';
 import { barGeometry, historyQuery, shareText } from './chart.js';
 import { canShare, shareSummary } from './share.js';
 import { distanceLabel, timeLabel, paceLabel } from '../runs/format.js';
@@ -25,7 +25,7 @@ const overview = (extra = {}) => ({ range: 'week', bucket: 'day', series: days, 
 
 it('stats page shows totals, chart and streak from the API', async () => {
   mount({ 'GET /api/me/profile': { profile: { preferredUnits: 'km' } }, 'GET /api/me/stats/overview': overview() });
-  expect(await screen.findByText('5.00 km')).toBeVisible();
+  expect(await screen.findByText('Distance, last 7 days')).toBeVisible(); expect(screen.getByText('5.00').closest('.ui-hero')).toHaveTextContent('5.00 km');
   expect(screen.getByRole('img', { name: /Distance per day/ })).toBeVisible();
   expect(screen.getByText('5 days')).toBeVisible();
 });
@@ -43,11 +43,12 @@ it('stats empty state, error retry and range switch', async () => {
 it('records and achievements tabs render real rows and empty states', async () => {
   const rec = { runId: '00000000-0000-4000-8000-000000000001', startedAt: '2026-11-01T10:00:00Z', distanceM: 10500, durationS: 3600 };
   const { user } = mount({ 'GET /api/me/profile': { profile: { preferredUnits: 'mi' } }, 'GET /api/me/stats/overview': overview(),
-    'GET /api/me/stats/records': { longestDistance: rec, longestDuration: rec, fastest: { '1k': rec, '5k': rec, '10k': rec, half: null }, bestWeek: null, mostCellsInRun: null, bestStreakDays: 3 },
+    'GET /api/me/stats/records': { longestDistance: rec, longestDuration: rec, fastest: { '1k': rec, '5k': rec, '10k': rec, half: null }, bestWeek: null, mostCellsInRun: null, bestStreakDays: 3, currentStreakDays: 0 },
     'GET /api/me/stats/achievements': { badges: [{ id: 'a', name: 'First steps', description: null, unit: 'runs', threshold: 5, progress: 2, earned: false }] } });
   await user.click(screen.getByRole('tab', { name: 'Records' }));
   expect(await screen.findByText('Longest run')).toBeVisible();
   expect(screen.getByText(/Half marathon or more/)).toBeVisible();
+  expect(screen.getByText('Current streak')).toBeVisible(); expect(screen.getByText('0 days')).toBeVisible(); expect(screen.getByText('3 days')).toBeVisible();
   await user.click(screen.getByRole('tab', { name: 'Badges' }));
   expect(await screen.findByText('First steps')).toBeVisible();
   expect(screen.getByText('2 / 5 runs')).toBeVisible();
@@ -88,4 +89,46 @@ it('achievements celebrate only newly earned badges, once, and can be dismissed'
   expect(screen.queryByText('New badge: First steps')).toBeNull();
   expect(JSON.parse(localStorage.getItem('tr.badges.seen'))).toEqual(['a']);
   localStorage.clear();
+});
+
+function mountMoment(records) {
+  const request = vi.fn(async () => { if (records instanceof Error) throw records; return { runId: 'r1', firstRun: false, records }; });
+  const snap = { status: 'authenticated', user: session().user, message: '' };
+  const auth = { getSnapshot: () => snap, subscribe: () => () => {}, api: { request } };
+  render(<AuthContext.Provider value={auth}><NewRecordsMoment runId="r1" units="km"/></AuthContext.Provider>);
+  return request;
+}
+it('new personal record moment lists what the run set, with a first-time wording', async () => {
+  const request = mountMoment([{ kind: 'fastest5k', distanceM: 5100, durationS: 1400, first: false }, { kind: 'fastest10k', distanceM: 10500, durationS: 6000, first: true }, { kind: 'mostCells', cells: 7, first: false }, { kind: 'bogus' }]);
+  expect(await screen.findByRole('region', { name: 'New personal record' })).toBeVisible();
+  expect(screen.getByRole('heading', { name: 'New personal records' })).toBeVisible();
+  expect(screen.getByText(/^Fastest 5 km or more:/)).toBeVisible(); expect(screen.getByText(/^First 10 km or more:/)).toBeVisible(); expect(screen.getByText('Most cells in one run: 7')).toBeVisible();
+  expect(request).toHaveBeenCalledWith('/api/me/stats/run-records/r1');
+});
+it('record moment is silent when there is no record or the lookup fails', async () => {
+  const r1 = mountMoment([]); await vi.waitFor(() => expect(r1).toHaveBeenCalled());
+  expect(screen.queryByRole('region', { name: /personal record/i })).toBeNull();
+});
+it('record moment stays hidden offline', async () => {
+  const r = mountMoment(new ApiError('NETWORK_UNAVAILABLE', 'Cannot reach the server.')); await vi.waitFor(() => expect(r).toHaveBeenCalled());
+  expect(screen.queryByText(/Cannot reach/)).toBeNull(); expect(screen.queryByRole('region')).toBeNull();
+});
+it('record lines convert units', () => {
+  expect(recordLine({ kind: 'longest', distanceM: 1609.344 }, 'mi')).toBe('Longest run: 1.00 mi');
+  expect(recordLine({ kind: 'nope' }, 'km')).toBeNull();
+});
+
+it('stats design pass: each tab sets the hero figure; records use the ember tone; tabs work by keyboard', async () => {
+  const rec = { runId: '00000000-0000-4000-8000-000000000001', startedAt: '2026-11-01T10:00:00Z', distanceM: 21100, durationS: 7200 };
+  const { user } = mount({ 'GET /api/me/profile': { profile: { preferredUnits: 'km' } }, 'GET /api/me/stats/overview': overview(),
+    'GET /api/me/stats/records': { longestDistance: rec, longestDuration: rec, fastest: { '1k': rec, '5k': rec, '10k': rec, half: rec }, bestWeek: null, mostCellsInRun: null, bestStreakDays: 3, currentStreakDays: 1 },
+    'GET /api/me/stats/achievements': { badges: [{ id: 'a', name: 'First steps', description: null, unit: 'runs', threshold: 5, progress: 5, earned: true }, { id: 'b', name: 'Ten', description: null, unit: 'runs', threshold: 10, progress: 5, earned: false }] } });
+  const hero = screen.getByRole('heading', { level: 1, name: 'Stats' }).closest('.ui-hero');
+  expect(await screen.findByText('Distance, last 7 days')).toBeVisible(); expect(hero).toHaveClass('ui-hero--accent');
+  screen.getByRole('tab', { name: 'Stats' }).focus(); await user.keyboard('{ArrowRight}');
+  expect(screen.getByRole('tab', { name: 'Records' })).toHaveAttribute('aria-selected', 'true');
+  expect(await screen.findByText(/^Longest run, /)).toBeVisible(); expect(hero).toHaveClass('ui-hero--ember'); expect(hero).toHaveTextContent('21.10 km');
+  await user.keyboard('{ArrowRight}');
+  expect(await screen.findByText('of 2 badges earned')).toBeVisible(); expect(hero).toHaveClass('ui-hero--ink');
+  expect(screen.getByRole('progressbar', { name: 'Ten progress' })).toHaveAttribute('aria-valuenow', '50');
 });

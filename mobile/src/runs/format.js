@@ -35,15 +35,35 @@ export function verdictText(result){
  if(result.status==='REJECTED')return 'Too short to claim';
  return 'Checking this run';
 }
-const REASONS={MOCK_LOCATION:'Mock location was detected.',SPEED_LIMIT:'The pace was faster than a run.',GPS_JUMP:'The GPS trace jumped between places.',TOO_SHORT:'Runs need about 100 m of movement to claim territory.'};
+// Plain wording for every flag a runner can meet: what happened, kindly, and
+// one next step. Unknown codes are ignored rather than shown raw.
+export const FLAG_INFO={
+ MOCK_LOCATION:{text:'We saw a mock or fake location on this phone.',next:'Turn off any mock-location app in Developer options, then run again.'},
+ SPEED_LIMIT:{text:'Your pace was faster than a person can run.',next:'If you were on a bike or in a vehicle, that is fine, it just cannot claim territory. Run or walk next time.'},
+ VEHICLE_PATTERN:{text:'Part of this run looked like it was in a vehicle.',next:'Run or walk the whole way next time and it can count.'},
+ GPS_JUMP:{text:'The GPS trace jumped between places.',next:'Wait for a steady GPS signal before you start, and avoid tall buildings or tunnels.'},
+ TOO_SHORT:{text:'Runs need about 100 m of movement to claim territory.',next:'Your run is saved. Go a little further next time and it can count.'},
+ RESTRICTED_ZONE:{text:'Part of your route crossed an area where claiming is not allowed.',next:'The rest of your run still counts. Choose a route that avoids the marked areas.'},
+ FUTURE_TIMESTAMP:{text:'Your phone clock looks ahead of real time.',next:'Check your phone clock: turn on automatic date and time. We will retry by ourselves.'},
+ CLOCK_OUT_OF_SYNC:{text:'Your phone clock looks out of sync.',next:'Check your phone clock: turn on automatic date and time, then try again.'}
+};
+export function flagCodes(result={}){return [...new Set([...(result.reasons||[]),...(result.flags||[]).map(f=>f.reason)])].filter(code=>FLAG_INFO[code]);}
 export function flagText(result){
- const codes=[...new Set([...(result.reasons||[]),...(result.flags||[]).map(f=>f.reason)])],text=codes.map(code=>REASONS[code]).filter(Boolean);
- if(result.status==='FLAGGED')return `No territory was claimed. ${text.join(' ')}`.trim();
- return text.join(' ');
+ const text=flagCodes(result).map(code=>FLAG_INFO[code].text).join(' ');
+ if(result.status==='FLAGGED')return `No territory was claimed. ${text}`.trim();
+ return text;
 }
 export function nextStepText(result){
- if(result.status==='FLAGGED')return 'Nothing to do right now. Your run stays in history while it is checked, and territory is not claimed until then.';
- if(result.status==='REJECTED')return 'Your run is saved. Go a little further next time and it can count.';
- return '';
+ const steps=[...new Set(flagCodes(result).map(code=>FLAG_INFO[code].next))].join(' ');
+ if(result.status==='FLAGGED')return steps||'Nothing to do right now. Your run stays in history while it is checked.';
+ if(result.status==='REJECTED')return steps||'Your run is saved. Go a little further next time and it can count.';
+ return steps;
 }
+// Friendly wording for request errors a runner can meet while recording.
+export function runErrorText(error){
+ const code=error?.code;
+ if(code==='FUTURE_TIMESTAMP'||code==='CLOCK_OUT_OF_SYNC')return `${FLAG_INFO[code].text} ${FLAG_INFO[code].next}`;
+ return null;
+}
+export const isGoneStatus=status=>status===404||status===410;
 export function statusLabel(status){return {VALID:'Validated',FLAGGED:'Held for review',REJECTED:'Not counted',PENDING_VALIDATION:'Pending validation',ACTIVE:'Active'}[status]||String(status||'').toLowerCase();}

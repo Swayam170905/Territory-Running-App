@@ -11,20 +11,20 @@ const boardQuery=z.strictObject({metric:z.enum(['hexes','distance','runs']).defa
 const listQuery=z.strictObject({limit:page.default(25),cursor:z.string().max(300).optional()});
 const searchQuery=z.strictObject({q:z.string().transform(v=>v.normalize('NFKC').trim()).refine(v=>[...v].length>=2&&[...v].length<=30)});
 const empty=z.strictObject({});
-const idParams=z.strictObject({id:z.uuid()});
+const idParams=z.strictObject({id:z.uuid().transform(v=>v.toLowerCase())});
 const bad=/[\u0000-\u001f\u007f‪-‮⁦-⁩]/u;
 const createBody=z.strictObject({
   name:z.string().transform(v=>v.normalize('NFKC').trim().replace(/\s+/g,' ')).refine(v=>[...v].length>=3&&[...v].length<=50&&!bad.test(v)),
   colorHex:z.string().regex(/^#[0-9a-fA-F]{6}$/).transform(v=>v.toUpperCase())});
 const joinBody=z.strictObject({inviteCode:z.string().transform(v=>v.trim().toUpperCase()).refine(v=>/^[A-Z2-9]{6,12}$/.test(v))});
 
-function createCommunityRouter({prisma,config,clock}){
-  const router=express.Router(),service=createCommunityService({prisma,clock}),auth=requireAuth({prisma,config,clock});
+function createCommunityRouter({prisma,config,clock,hooks}){
+  const router=express.Router(),service=createCommunityService({prisma,clock,hooks}),auth=requireAuth({prisma,config,clock});
   const json=express.json({limit:'4kb',strict:true,inflate:false});
   const writes=label=>rateLimit({windowMs:15*60000,limit:config.profileWriteLimit,standardHeaders:'draft-8',legacyHeaders:false,
     keyGenerator:req=>`${label}:${req.authUser.id}`,
     handler:(_req,res)=>res.status(429).json({error:{code:'RATE_LIMITED',message:'Too many requests. Please try again later.'}})});
-  router.use(['/community','/teams','/me/followers','/me/following','/users'],(_req,res,next)=>{res.set('Cache-Control','no-store');next();});
+  router.use(['/community','/teams','/me/followers','/me/following','/me/follow-requests','/users'],(_req,res,next)=>{res.set('Cache-Control','no-store');next();});
   const check=(schema,source)=>(req,res,next)=>{
     const r=schema.safeParse(req[source]??{});
     if(!r.success)return res.status(400).json({error:{code:'INVALID_INPUT',message:'Check the supplied details.'}});
@@ -40,11 +40,18 @@ function createCommunityRouter({prisma,config,clock}){
   router.get('/community/team-leaderboard',auth,q(empty),wrap(async(req,res)=>res.json(await service.teamBoard(req))));
   router.get('/me/followers',auth,q(listQuery),wrap(async(req,res)=>res.json(await service.followers(req,req.queryInput))));
   router.get('/me/following',auth,q(listQuery),wrap(async(req,res)=>res.json(await service.following(req,req.queryInput))));
+  router.get('/me/follow-requests',auth,q(listQuery),wrap(async(req,res)=>res.json(await service.requests(req,req.queryInput))));
+  router.post('/me/follow-requests/:id/accept',auth,p,json,b(empty),q(empty),writes('follow'),wrap(async(req,res)=>res.json(await service.acceptRequest(req,req.paramsInput.id))));
+  router.post('/me/follow-requests/:id/decline',auth,p,json,b(empty),q(empty),writes('follow'),wrap(async(req,res)=>res.json(await service.declineRequest(req,req.paramsInput.id))));
   router.put('/users/:id/follow',auth,p,q(empty),writes('follow'),wrap(async(req,res)=>res.json(await service.follow(req,req.paramsInput.id))));
   router.delete('/users/:id/follow',auth,p,q(empty),writes('follow'),wrap(async(req,res)=>res.json(await service.unfollow(req,req.paramsInput.id))));
 
   router.get('/teams/me',auth,q(empty),wrap(async(req,res)=>res.json(await service.myTeam(req))));
   router.get('/teams/me/members',auth,q(empty),wrap(async(req,res)=>res.json(await service.members(req))));
+  const reads=rateLimit({windowMs:15*60000,limit:config.featureReadLimit,standardHeaders:'draft-8',legacyHeaders:false,keyGenerator:req=>`territory:${req.authUser.id}`,
+    handler:(_req,res)=>res.status(429).json({error:{code:'RATE_LIMITED',message:'Too many requests. Please try again later.'}})});
+  router.get('/teams/me/territory',auth,reads,q(empty),wrap(async(req,res)=>res.json(await service.teamTerritory(req))));
+  router.get('/teams/me/activity',auth,q(listQuery),wrap(async(req,res)=>res.json(await service.teamActivity(req,req.queryInput))));
   router.post('/teams',auth,json,b(createBody),writes('team'),wrap(async(req,res)=>res.status(201).json(await service.createTeam(req,req.bodyInput))));
   router.post('/teams/join',auth,json,b(joinBody),writes('team'),wrap(async(req,res)=>res.json(await service.joinTeam(req,req.bodyInput))));
   router.post('/teams/leave',auth,json,b(empty),writes('team'),wrap(async(req,res)=>res.json(await service.leaveTeam(req))));

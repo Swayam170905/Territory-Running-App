@@ -3,16 +3,17 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import './map.css';
 import { decodeRoute } from '../runs/format.js';
-import { TILE_ATTRIBUTION, TILE_URL, mapColor } from './hexes.js';
+import { mapColor } from './hexes.js';
+import { TILE_CONFIG, TILE_OPTIONS } from './tiles.js';
 
-// Recorded route on OpenStreetMap tiles. Each server segment is its own line,
+// Recorded route on map tiles. Each server segment is its own line,
 // so pauses and signal gaps are never joined. Renders nothing without a route.
 export function RouteMap({ encodedSegments }) {
   const box = useRef(null), segments = decodeRoute(encodedSegments), usable = segments.length > 0;
   useEffect(() => {
     if (!usable || !box.current) return;
     const map = L.map(box.current, { zoomControl: false, attributionControl: true, maxZoom: 19 });
-    L.tileLayer(TILE_URL, { maxZoom: 19, attribution: TILE_ATTRIBUTION }).addTo(map);
+    L.tileLayer(TILE_CONFIG.url, { ...TILE_OPTIONS, attribution: TILE_CONFIG.attribution }).addTo(map);
     const route = mapColor('route');
     const group = L.featureGroup(segments.map(s => s.length > 1
       ? L.polyline(s.map(([lng, lat]) => [lat, lng]), { color: route, weight: 5, opacity: .95, lineJoin: 'round' })

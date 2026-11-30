@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useState, useSyncExternalStore } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useAuth } from '../auth/context.jsx';
 import { friendlyMessage } from '../auth/errors.js';
@@ -6,7 +6,11 @@ import { DISCARD_CONFIRMATION } from '../auth/pending-work.js';
 import { AuthForm, Notice, newPasswordField } from '../components/forms.jsx';
 import { GoogleButton } from './auth-pages.jsx';
 import { useResource } from './use-resource.js';
-import { Avatar, Button, Dialog, EmptyState, ErrorState, ListRow, Section, Segmented, Skeleton } from '../ui/index.jsx';
+import { Avatar, Button, Dialog, EmptyState, ErrorState, ListRow, Section, SegmentedControl, Skeleton, Switch } from '../ui/index.jsx';
+import { saveRunPrefs } from '../runs/prefs.js';
+import { FEEDBACK_KEY, readFeedbackPrefs, subscribeFeedbackPrefs, writeFeedbackPrefs } from '../ui/feedback-prefs.js';
+import { voiceAvailable } from '../runs/live.js';
+import { useRunPrefs } from '../runs/live-effects.jsx';
 import { readTheme, saveTheme } from '../platform/theme.js';
 import { syncSystemBars } from '../platform/android.js';
 
@@ -16,8 +20,25 @@ export function ThemeSetting() {
   const [choice, setChoice] = useState(() => readTheme());
   const change = next => { setChoice(next); syncSystemBars(saveTheme(next)); };
   return <Section title="Appearance">
-    <Segmented label="Theme" options={THEME_OPTIONS} value={choice} onChange={change}/>
+    <SegmentedControl label="Theme" options={THEME_OPTIONS} value={choice} onChange={change}/>
     <p className="small">System follows your phone’s light or dark setting.</p>
+  </Section>;
+}
+
+const RUN_OPTIONS = [
+  ['keepAwake', 'Keep screen on while recording', 'Stops the screen from sleeping during a run. Uses more battery.'],
+  ['autoPause', 'Auto-pause when stopped', 'Pauses after about 20 seconds without moving and resumes when you move. Applies from your next run.'],
+  ['audioCues', 'Voice cue every distance unit', 'Speaks your time and pace at each km or mile.'],
+  ['liveSplits', 'Live splits and laps', 'Shows each km or mile and a Lap button on the Run screen.'],
+];
+export function RunSettings() {
+  const prefs = useRunPrefs(), voice = voiceAvailable();
+  return <Section title="Recording">
+    {RUN_OPTIONS.map(([key, label, help]) => <div key={key}>
+      <Switch label={label} checked={prefs[key]} onChange={event => saveRunPrefs({ [key]: event.target.checked })}/>
+      <p className="small">{help}{key === 'audioCues' && !voice ? ' Voice is not available on this phone.' : ''}</p>
+    </div>)}
+    <p className="small">These apply to this phone only. Recording and Finish work the same with all of them off.</p>
   </Section>;
 }
 
@@ -42,9 +63,9 @@ export function SignOutControl() {
       {stage === 'warn' ? <><p>There is unsent data on this phone. You can upload first, or sign out and keep it encrypted for this account.</p>
         <Button disabled={busy} onClick={() => finish('upload')}>Upload first, then sign out</Button>
         <Button variant="secondary" disabled={busy} onClick={() => finish('keep')}>Sign out and keep data</Button>
-        <Button variant="destructive" disabled={busy} onClick={() => setStage('discard')}>Discard data…</Button></> :
+        <Button variant="danger" disabled={busy} onClick={() => setStage('discard')}>Discard data…</Button></> :
         <><p>This permanently removes this account’s unsent data from this phone. It cannot be recovered.</p>
-          <Button variant="destructive" disabled={busy} onClick={() => finish('discard', DISCARD_CONFIRMATION)}>Yes, discard data and sign out</Button></>}
+          <Button variant="danger" disabled={busy} onClick={() => finish('discard', DISCARD_CONFIRMATION)}>Yes, discard data and sign out</Button></>}
       <Button variant="secondary" disabled={busy} onClick={() => { setStage('idle'); setError(''); }}>Cancel</Button><Notice error>{error}</Notice>
     </Dialog>}
     {stage === 'idle' && <Notice error>{error}</Notice>}
@@ -63,13 +84,33 @@ export function SettingsPage() {
       <ListRow to="/verify" label="Email verification" value={state.user.emailVerified ? 'Verified' : 'Needed'}/>
     </Section><Section title="Privacy & data">
       <ListRow to="/you/privacy" label="Privacy" value="Visibility and location"/>
-      <ListRow to="/notifications" label="Notifications" value="Activity inbox"/>
+      <ListRow to="/settings/notifications" label="Notifications" value="What you hear about"/>
+      <ListRow to="/settings/sounds" label="Sounds and haptics" value="Celebrations, vibration"/>
+      <ListRow to="/settings/integrations" label="Integrations" value="Health Connect"/>
       <ListRow to="/settings/export" label="Export my data"/>
     </Section></nav>
+    <RunSettings/>
     <ThemeSetting/>
     <SignOutControl/>
     <Section title="Danger zone" className="danger">
       <ListRow to="/settings/delete" label="Delete account" value="Permanent"/>
+    </Section>
+  </section>;
+}
+
+// Settings > Sounds and haptics. Per-device switches read by the celebration sounds and by every haptic.
+const feedbackSnapshot = () => { try { return globalThis.localStorage?.getItem(FEEDBACK_KEY) || ''; } catch { return ''; } };
+export function SoundsHapticsPage() {
+  useSyncExternalStore(subscribeFeedbackPrefs, feedbackSnapshot);
+  const prefs = readFeedbackPrefs();
+  return <section><h1>Sounds and haptics</h1>
+    <Section title="Celebrations">
+      <Switch label="Celebration sounds" checked={prefs.sounds} onChange={event => writeFeedbackPrefs({ sounds: event.target.checked })}/>
+      <p className="small">A short sound when you capture hexes, set a personal best or a season ends. Never during a run, never over music, and off when your phone asks for reduced motion.</p>
+    </Section>
+    <Section title="Vibration">
+      <Switch label="Haptic feedback" checked={prefs.haptics} onChange={event => writeFeedbackPrefs({ haptics: event.target.checked })}/>
+      <p className="small">Light taps for buttons, celebrations and when a hex is taken from you during a run.</p>
     </Section>
   </section>;
 }
@@ -82,7 +123,7 @@ export function MethodsPage() {
     {data.phase === 'loading' && <Skeleton label="Loading sign-in methods…"/>}
     {data.phase === 'error' && <ErrorState onRetry={data.reload} label="Try again">{data.error}</ErrorState>}
     {data.phase === 'ready' && <>
-      {data.value.identities.length ? <ul className="resource-list">{data.value.identities.map(identity => <li key={identity.id}><strong>{identity.provider === 'PASSWORD' ? 'Password' : 'Google'}</strong><span>Linked to your account</span></li>)}</ul> : <EmptyState title="No sign-in methods found">Go back and open this screen again. If it stays empty, sign out and sign in again.</EmptyState>}
+      {data.value.identities.length ? <ul className="resource-list">{data.value.identities.map(identity => <li key={identity.id}><strong>{identity.provider === 'PASSWORD' ? 'Password' : 'Google'}</strong><span>Linked to your account</span></li>)}</ul> : <EmptyState art="search" title="No sign-in methods found">Go back and open this screen again. If it stays empty, sign out and sign in again.</EmptyState>}
       {data.value.identities.length === 1 && <p className="small">Only one sign-in method is linked. Keep access to that method, or add another.</p>}
       {!data.value.identities.some(identity => identity.provider === 'GOOGLE') && <GoogleButton link onLinked={() => { setLinked(true); data.reload(); }} />}
       <Notice>{linked ? 'Google is linked to your account.' : ''}</Notice>
@@ -107,7 +148,7 @@ export function SessionsPage() {
       <strong>{session.deviceLabel}</strong><span>{session.current ? 'This device' : 'Another signed-in device'}</span>
       <span className="small">Started {new Date(session.createdAt).toLocaleString()}<br />Last used {new Date(session.lastUsedAt).toLocaleString()}</span>
       {!session.current && <Button variant="secondary" size="sm" disabled={Boolean(revoking)} onClick={() => revoke(session.id)}>{revoking === session.id ? 'Revoking…' : 'Revoke'}</Button>}
-    </li>)}</ul> : <EmptyState title="No sessions found">Sign out and sign in again to refresh this list.</EmptyState>)}
+    </li>)}</ul> : <EmptyState art="search" title="No sessions found">Sign out and sign in again to refresh this list.</EmptyState>)}
     <Notice error>{error}</Notice><Notice>{message}</Notice>
   </section>;
 }

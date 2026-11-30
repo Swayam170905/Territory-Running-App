@@ -38,6 +38,9 @@ function createAuthRouter({ prisma, config, logger, clock, mailer = createMailer
       standardHeaders: 'draft-8', legacyHeaders: false, handler: limited,
       async keyGenerator(req) {
         let account = req.authUser?.email || schemas.normalizeEmail(req.input?.email);
+        // Refresh/logout carry no email: key them by token digest, not IP, so users sharing a NAT
+        // (campus Wi-Fi) or a proxy are not locked out by each other's routine token renewals.
+        if (!account && req.input?.refreshToken) account = `rt:${tokenHash(req.input.refreshToken)}`;
         if (!account && req.input?.token) {
           const row = await prisma.authToken.findUnique({ where: { tokenHash: tokenHash(req.input.token) }, select: { userId: true } });
           account = row?.userId;

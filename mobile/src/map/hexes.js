@@ -1,7 +1,7 @@
 import { cellToBoundary } from 'h3-js';
+// Re-exported so every h3-js user shares this lazy chunk (the celebration trail and overtake mini-map).
+export { cellToBoundary, gridDisk, gridPathCells, isValidCell, latLngToCell } from 'h3-js';
 
-export const TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
-export const TILE_ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
 export const MIN_ZOOM = 15;
 export const MAX_SPAN_DEG = 0.1;
 const SNAP = 0.005, CACHE_TTL_MS = 30000, CACHE_MAX = 24;

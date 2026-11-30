@@ -12,6 +12,8 @@ android {
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode appVersion.versionCode as Integer
         versionName appVersion.versionName
+        // Mirrors the google-services condition below; MainActivity installs a safe push stub when false.
+        buildConfigField "boolean", "PUSH_CONFIGURED", file('google-services.json').exists() ? "true" : "false"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -50,6 +52,14 @@ dependencies {
 }
 
 apply from: 'capacitor.build.gradle'
+
+// Push notifications need the owner's Firebase file (docs/DEPLOYMENT.md section 7). It is gitignored and optional:
+// without it the plugin is applied nowhere, the APK builds and runs, and push simply stays off.
+if (file('google-services.json').exists()) {
+    apply plugin: 'com.google.gms.google-services'
+} else {
+    logger.lifecycle('google-services.json not found: push notifications are off in this build.')
+}
 
 // Debug simulator UI must never be copied into a release APK by a stale sync.
 // Release native code uses src/release, which contains no synthetic producer.

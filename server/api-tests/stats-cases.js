@@ -83,4 +83,62 @@ module.exports=({prisma,config})=>{
   assert.equal((await f.call(b,`/api/me/run-splits/${r2.id}`)).status,404);assert.equal((await f.call(a,'/api/me/run-splits/not-a-uuid')).status,400);
   assert.equal((await f.call(a,`/api/me/run-splits/${r2.id}?unit=yd`)).status,400);
  });
+ test('STAT-06 streak is derived from VALID undeleted runs: 0 after a missed day, best kept, deleted and flagged runs never count',async t=>{
+  const f=await fixture(t),a=await f.signup(),b=await f.signup();
+  const streak=async u=>(await f.call(u,'/api/me/stats/overview?range=week')).body.streak;
+  assert.deepEqual((await streak(a)),{current:0,best:0,lastRunOn:null});
+  for(const d of [0,1,2,6,7,8,9])await f.run(a,{daysAgo:d});
+  await f.run(a,{daysAgo:3,status:'FLAGGED'});
+  let s=await streak(a);assert.equal(s.current,3);assert.equal(s.best,4);
+  assert.equal((await f.call(a,'/api/me/stats/records')).body.currentStreakDays,3);
+  // yesterday still keeps the streak alive; two days ago does not
+  for(const d of [1,2,3])await f.run(b,{daysAgo:d});
+  s=await streak(b);assert.equal(s.current,3);
+  await prisma.run.updateMany({where:{userId:b.user.id,startedAt:{gt:new Date(Date.now()-1.5*86400000)}},data:{deletedAt:new Date()}});
+  s=await streak(b);assert.equal(s.current,0);assert.equal(s.best,2);
+  const c=await f.signup();for(const d of [2,3,4])await f.run(c,{daysAgo:d});
+  s=await streak(c);assert.equal(s.current,0);assert.equal(s.best,3);
+ });
+ test('STAT-07 records: ties keep the earliest run; deleted and flagged runs never hold or set a record',async t=>{
+  const f=await fixture(t),a=await f.signup(),b=await f.signup();
+  const first=await f.run(a,{distanceM:5000,durationS:1500,daysAgo:5}),tie=await f.run(a,{distanceM:5000,durationS:1500,daysAgo:2});
+  await f.run(a,{distanceM:9000,durationS:300,daysAgo:4,status:'FLAGGED'});const gone=await f.run(a,{distanceM:7000,durationS:1000,daysAgo:3});
+  await prisma.run.update({where:{id:gone.id},data:{deletedAt:new Date()}});
+  const r=(await f.call(a,'/api/me/stats/records')).body;
+  assert.equal(r.longestDistance.runId,first.id);assert.equal(r.fastest['5k'].runId,first.id);assert.equal(r.fastest['1k'].runId,first.id);
+  // a tie is not a new record; deleted and flagged runs do not raise the bar
+  const rr=async(u,id)=>(await f.call(u,`/api/me/stats/run-records/${id}`)).body;
+  let body=await rr(a,tie.id);assert.deepEqual(body.records,[]);assert.equal(body.firstRun,false);
+  assert.deepEqual(await rr(a,first.id),{runId:first.id,firstRun:true,records:[]});
+  const better=await f.run(a,{distanceM:5100,durationS:1400,daysAgo:1}),kinds=(await rr(a,better.id)).records.map(x=>x.kind).sort();
+  assert.deepEqual(kinds,['fastest1k','fastest5k','longest']);
+  const long=await f.run(a,{distanceM:10500,durationS:6000,daysAgo:0});body=await rr(a,long.id);
+  assert.deepEqual(body.records.map(x=>x.kind).sort(),['fastest10k','longest']);assert.equal(body.records.find(x=>x.kind==='fastest10k').first,true);
+  // flagged, deleted and foreign runs report nothing; bad ids are rejected; auth required
+  const flagged=await prisma.run.findFirst({where:{userId:a.user.id,status:'FLAGGED'}});
+  assert.deepEqual((await rr(a,flagged.id)).records,[]);assert.deepEqual((await rr(a,gone.id)).records,[]);assert.deepEqual((await rr(b,long.id)).records,[]);
+  assert.equal((await f.call(a,'/api/me/stats/run-records/nope')).status,400);assert.equal((await request(f.app).get(`/api/me/stats/run-records/${long.id}`)).status,401);
+  // territory record: strictly more captured cells than any earlier valid run
+  const cells=(run,n)=>prisma.runHex.createMany({data:Array.from({length:n},(_,i)=>({runId:run.id,h3Index:BigInt(i+1),outcome:'CAPTURED'}))});
+  await cells(first,3);await cells(better,3);await cells(long,5);
+  assert.deepEqual((await rr(a,better.id)).records.some(x=>x.kind==='mostCells'),false);
+  const m=(await rr(a,long.id)).records.find(x=>x.kind==='mostCells');assert.equal(m.cells,5);
+  assert.equal((await f.call(a,'/api/me/stats/records')).body.mostCellsInRun.runId,long.id);
+ });
+ test('STAT-08 recap: week and year totals derive from valid runs only, empty for new users, owner only',async t=>{
+  const f=await fixture(t),a=await f.signup(),b=await f.signup();
+  const recap=(u,q='')=>f.call(u,`/api/me/stats/recap${q}`);
+  let r=(await recap(a)).body;assert.equal(r.period,'week');assert.equal(r.runs,0);assert.equal(r.bestRun,null);assert.equal(r.paceSecondsPerKm,null);assert.equal(r.hexesCaptured,0);
+  const x=await f.run(a,{distanceM:5000,durationS:1500,daysAgo:0}),y=await f.run(a,{distanceM:3000,durationS:900,daysAgo:1}),old=await f.run(a,{distanceM:4000,durationS:1200,daysAgo:10});
+  await f.run(a,{distanceM:9000,durationS:600,daysAgo:2,status:'FLAGGED'});
+  const gone=await f.run(a,{distanceM:8000,durationS:2400,daysAgo:3});await prisma.run.update({where:{id:gone.id},data:{deletedAt:new Date()}});
+  await prisma.runHex.createMany({data:[{runId:x.id,h3Index:1n,outcome:'CAPTURED'},{runId:x.id,h3Index:2n,outcome:'REFRESHED'},{runId:y.id,h3Index:3n,outcome:'CAPTURED'},{runId:y.id,h3Index:4n,outcome:'ON_COOLDOWN'},{runId:old.id,h3Index:5n,outcome:'CAPTURED'}]});
+  r=(await recap(a)).body;
+  assert.equal(r.runs,2);assert.equal(r.distanceM,8000);assert.equal(r.durationS,2400);assert.equal(r.activeDays,2);assert.equal(r.bestStreakDays,2);
+  assert.equal(r.hexesCaptured,2);assert.equal(r.hexesTouched,3);assert.equal(r.bestRun.runId,x.id);assert.equal(r.paceSecondsPerKm,300);
+  const yr=(await recap(a,'?period=year')).body;assert.equal(yr.period,'year');assert.ok(yr.runs>=2&&yr.runs<=3);
+  assert.equal((await recap(b)).body.runs,0);
+  assert.equal((await recap(a,'?period=month')).status,400);assert.equal((await recap(a,'?x=1')).status,400);
+  assert.equal((await request(f.app).get('/api/me/stats/recap')).status,401);
+ });
 };

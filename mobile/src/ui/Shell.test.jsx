@@ -59,3 +59,29 @@ it('UI-05 Back reverses the transition even when the restored root was originall
   act(()=>back());const active=document.querySelector('main > .route-page:not([hidden])');
   expect(active.dataset.route).toBe('/you');expect(active.dataset.direction).toBe('back');
 });
+
+it('back from every nested screen has a real parent (no fall-through to the splash route)', async () => {
+  const { parentRoute } = await import('../platform/navigation.js');
+  expect(parentRoute('/stats')).toBe('/workout');
+  expect(parentRoute('/recap')).toBe('/workout');
+  expect(parentRoute('/you/gear')).toBe('/you');
+  expect(parentRoute('/runners/abc')).toBe('/community');
+  expect(parentRoute('/you/privacy/blocked')).toBe('/you/privacy');
+  expect(parentRoute('/you/privacy/home')).toBe('/you/privacy');
+  expect(parentRoute('/settings/notifications')).toBe('/settings');
+});
+it('header titles exist for detail screens, and back returns to the previous in-app screen', async () => {
+  let back; const watch = async ({ onBack }) => { back = onBack; return () => {}; };
+  const content = route => <><h1>{route.pathname}</h1>{route.pathname === '/stats' && <Link to="/recap">Open recap</Link>}</>;
+  render(<MemoryRouter initialEntries={['/stats']}><Shell user={{id:'one'}} nativeBack={watch} renderRoutes={content}/></MemoryRouter>);
+  await act(async () => {});
+  expect(document.querySelector('.ui-header-title')).toHaveTextContent('Stats');
+  await userEvent.setup().click(screen.getByRole('link', { name: 'Open recap' }));
+  expect(document.querySelector('.ui-header-title')).toHaveTextContent('Recap');
+  act(() => back());
+  expect(screen.getByRole('heading', { name: '/stats' })).toBeVisible();
+});
+it('runner and challenge detail screens get a header title', async () => {
+  render(<MemoryRouter initialEntries={['/runners/abc']}><Shell user={{id:'one'}} nativeBack={async () => () => {}} renderRoutes={route => <h1>{route.pathname}</h1>}/></MemoryRouter>);
+  expect(document.querySelector('.ui-header-title')).toHaveTextContent('Runner');
+});

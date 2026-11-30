@@ -2,6 +2,11 @@ import { createVault } from './vault.js';
 import { createApiClient } from './api-client.js';
 import { ApiError, friendlyMessage, isAccountError, isConnectionError } from './errors.js';
 import { DISCARD_CONFIRMATION } from './pending-work.js';
+import { setupPushNotifications, unregisterPushToken } from '../notifications/service.js';
+
+let _navigate = null;
+function setNavigate(fn) { _navigate = fn; }
+function navigate(path) { if (_navigate) _navigate(path); }
 
 const DELETED_ACCOUNT = 'deleted-account-cleanup-v1';
 const GOOGLE_ATTEMPT = 'auth-google-attempt-v1';
@@ -38,6 +43,8 @@ export function createAuthController({ origin, storage, pending, google, fetchIm
       if (!await vault.set({ ...current.session, user }, current.revision)) return;
       if (load !== profileLoad) return;
       pending.resume(user.id); set({ status: 'authenticated', user, message: '' });
+      // Set up push notifications after successful auth
+      setupPushNotifications().catch(() => {});
     } catch (error) {
       if (load !== profileLoad) return;
       if (['signedOut', 'reauthRequired'].includes(state.status) || isAccountError(error)) throw error;
@@ -135,6 +142,8 @@ export function createAuthController({ origin, storage, pending, google, fetchIm
       }
       await pending.stopRecording(current.user.id,'session-ended');
       operation++; profileLoad++; pending.pause();
+      // Forget this install's push token while the session can still authorise it (bounded, never blocks sign-out).
+      await unregisterPushToken().catch(() => {});
       let remoteFailed = false;
       try { await api.request('/api/auth/logout', { auth: false, method: 'POST', body: { refreshToken: current.refreshToken } }); }
       catch { remoteFailed = true; }
@@ -157,5 +166,7 @@ export function createAuthController({ origin, storage, pending, google, fetchIm
     },
     async pendingTotal() { return pending.countAll(); },
     async pendingCount() { return state.user ? pending.count(state.user.id) : 0; },
+    setNavigate,
+    navigate,
   };
 }

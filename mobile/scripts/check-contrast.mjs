@@ -1,42 +1,68 @@
 // Verifies WCAG contrast of the Clay & Pine tokens in src/styles.css, both themes.
 // Text pairs need 4.5:1, UI/graphic pairs 3:1. Exits 1 on any failure.
+// Tokens may point at other tokens (var(--x)) through any depth; translucent fills (chips, badges, notices,
+// danger buttons) are composited over the surface they sit on. Decorative art (--illo-2) is exempt.
 import { readFileSync } from 'node:fs';
+import process from 'node:process';
+import console from 'node:console';
+import { checkPair, themesFrom } from './contrast-lib.mjs';
 
-const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
-const rootBlock = css.match(/:root\s*\{([\s\S]*?)\n\}/)[1];
-const lightBlock = css.match(/:root\[data-theme="light"\]\s*\{([\s\S]*?)\n\s*\}/)[1];
-const parse = block => Object.fromEntries([...block.matchAll(/(--[\w-]+):\s*(#[0-9a-fA-F]{6})\s*;/g)].map(m => [m[1], m[2]]));
-const dark = parse(rootBlock);
-const themes = { dark, light: { ...dark, ...parse(lightBlock) } };
 
-const lum = hex => {
-  const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
-    .map(c => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-};
-const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
-
-const grounds = ['--bg', '--surface-raised-2', '--surface-raised'];
-const text = ['--text', '--text-2', '--text-3', '--accent', '--warn', '--danger-text'];
-const checks = [
-  ...grounds.flatMap(g => text.map(t => [t, g, 4.5])),
-  ['--on-accent', '--accent', 4.5],
-  ['--on-accent', '--accent-bright', 4.5],
-  ['--map-other', '--map-bg', 3],
-  ['--map-mine', '--map-bg', 3],
-  ['--map-cooldown', '--map-bg', 3],
-  ['--map-restricted', '--map-bg', 3],
+// Grounds: page, raised (cards/sections/inputs), raised-2 (sheets/dialogs) and raised-pressed, which is also
+// the dark depth step for anything nested in a sheet or dialog (Mist 3). Old names resolve to the same.
+const grounds = ['--bg', '--raised', '--raised-2', '--raised-pressed', '--surface-raised-2', '--surface-raised'];
+const text = ['--text', '--text-2', '--text-3', '--hero-ink', '--accent', '--warn', '--danger-text', '--ember-text'];
+const solid = ['--bg', '--raised', '--raised-2'];
+export const checks = [
+  ...grounds.flatMap(g => text.map(t => [t, [g], 4.5])),
+  ['--on-accent', ['--accent'], 4.5],
+  ['--on-accent', ['--accent-bright'], 4.5],
+  // Translucent component fills, on each surface they appear on.
+  ...solid.flatMap(g => [
+    ['--accent', [g, '--accent-dim'], 4.5],          // selected chip, delta chip, my leaderboard row
+    ['--text', [g, '--accent-dim'], 4.5],            // text on the accent-dim row and goal celebration
+    ['--danger-ink', [g, '--danger-dim'], 4.5],      // danger button
+    ['--danger-text', [g, '--danger-dim'], 4.5],     // error notice and error banner
+    ['--text', [g, '--ember-dim'], 4.5],             // record-moment block
+    ['--text', [g, '--fill-3'], 4.5],                // secondary button, segmented track
+    ['--text-2', [g, '--fill-3'], 4.5],              // unselected segment
+    ['--text-2', [g, '--fill-2'], 4.5],              // inline notice
+  ]),
+  ['--text', ['--bg', '--toast-bg'], 4.5],
+  ['--text-2', ['--bg', '--toast-bg'], 4.5],
+  ['--on-accent', ['--danger'], 4.5],                // unread count on the tab bar
+  ['--text-3', ['--bg', '--bg-glass'], 4.5],         // inactive tab label on the glass tab bar
+  // Ember as a ring, stroke or icon on the page and on cards.
+  ['--ember', ['--bg'], 3],
+  ['--ember', ['--raised'], 3],
+  // Pine and Clay as UI strokes (focus is ochre, checked switch track is pine).
+  ['--focus', ['--bg'], 3],
+  ['--focus', ['--raised-2'], 3],
+  ['--accent', ['--raised-pressed'], 3],
+  // Cream is hero text on dark surfaces (the media screens and the dark theme).
+  ['--cream', ['--bg'], 4.5, 'dark'],
+  ['--cream', ['--raised'], 4.5, 'dark'],
+  ['--cream', ['--raised-2'], 4.5, 'dark'],
+  ['--cream', ['--mist-3'], 4.5, 'dark'],
+  ['--cream', ['--media-bg'], 4.5],
+  ['--map-other', ['--map-bg'], 3],
+  ['--map-mine', ['--map-bg'], 3],
+  ['--map-cooldown', ['--map-bg'], 3],
+  ['--map-restricted', ['--map-bg'], 3],
 ];
 
-let failed = 0;
-for (const [name, t] of Object.entries(themes)) {
-  for (const [fg, bg, min] of checks) {
-    const resolve = k => t[k] ?? t[css.match(new RegExp(`${k}:\\s*var\\((--[\\w-]+)\\)`))?.[1]];
-    const [f, b] = [resolve(fg), resolve(bg)];
-    if (!f || !b) { console.log(`SKIP ${name} ${fg} on ${bg}`); continue; }
-    const r = ratio(f, b);
-    if (r < min) { failed++; console.log(`FAIL ${name}: ${fg} ${f} on ${bg} ${b} = ${r.toFixed(2)} (< ${min})`); }
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const themes = themesFrom(readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8'));
+  let failed = 0, passed = 0;
+  for (const [name, tokens] of Object.entries(themes)) {
+    for (const pair of checks) {
+      if (pair[3] && pair[3] !== name) continue;
+      const result = checkPair(tokens, pair), label = `${pair[0]} on ${pair[1].join(' + ')}`;
+      if (result.unresolved) { failed++; console.log(`UNRESOLVED ${name}: ${label}`); }
+      else if (!result.ok) { failed++; console.log(`FAIL ${name}: ${label} = ${result.value.toFixed(2)} (< ${pair[2]})`); }
+      else passed++;
+    }
   }
+  console.log(failed ? `${failed} contrast failure(s)` : `contrast OK (dark + light, ${passed} pairs)`);
+  process.exit(failed ? 1 : 0);
 }
-console.log(failed ? `${failed} contrast failure(s)` : 'contrast OK (dark + light)');
-process.exit(failed ? 1 : 0);

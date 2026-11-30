@@ -75,8 +75,11 @@ module.exports=({prisma,config})=>{
   error(await f.call(a,'put',`/api/users/${priv.user.id}/follow`),404,'NOT_FOUND');
   error(await f.call(a,'put',`/api/users/${randomUUID()}/follow`),404,'NOT_FOUND');
   error(await f.call(a,'put','/api/users/not-a-uuid/follow'),400,'INVALID_INPUT');
-  for(let i=0;i<2;i++)assert.deepEqual((await f.call(a,'put',`/api/users/${pub.user.id}/follow`)).body,{following:true});
-  assert.equal((await f.call(a,'put',`/api/users/${fol.user.id}/follow`)).status,200);
+  error(await f.call(a,'put',`/api/users/${a.user.id.toUpperCase()}/follow`),400,'INVALID_TARGET');
+  for(let i=0;i<2;i++)assert.deepEqual((await f.call(a,'put',`/api/users/${pub.user.id}/follow`)).body,{following:true,requested:false,status:'ACCEPTED'});
+  // A FOLLOWERS profile must approve; until then the request grants nothing (see SOCIAL-* tests for the full flow).
+  assert.deepEqual((await f.call(a,'put',`/api/users/${fol.user.id}/follow`)).body,{following:false,requested:true,status:'PENDING'});
+  assert.equal((await f.call(fol,'post',`/api/me/follow-requests/${a.user.id}/accept`,{})).status,200);
   const following=await f.call(a,'get','/api/me/following');assert.equal(following.body.count,2);assert.ok(following.body.users.every(u=>u.following));
   const followers=await f.call(pub,'get','/api/me/followers');assert.equal(followers.body.count,1);assert.equal(followers.body.users[0].id,a.user.id);
   const page=await f.call(a,'get','/api/me/following?limit=1');assert.equal(page.body.users.length,1);assert.ok(page.body.nextCursor);
@@ -92,7 +95,7 @@ module.exports=({prisma,config})=>{
   await prisma.userPrivacySetting.update({where:{userId:pub.user.id},data:{profileVisibility:'PRIVATE'}});
   assert.equal((await f.call(a,'get','/api/community/feed')).body.runs.length,1,'going private removes runs from followers feeds');
   assert.equal((await f.call(priv,'get','/api/community/feed')).body.runs.length,0);
-  assert.deepEqual((await f.call(a,'delete',`/api/users/${fol.user.id}/follow`)).body,{following:false});
+  assert.deepEqual((await f.call(a,'delete',`/api/users/${fol.user.id}/follow`)).body,{following:false,requested:false,status:null});
   assert.equal((await f.call(a,'get','/api/community/feed')).body.runs.length,0);
  });
 
@@ -111,6 +114,7 @@ module.exports=({prisma,config})=>{
   const list=await f.call(m,'get','/api/teams/me/members');assert.deepEqual(list.body.members.map(r=>r.role),['CAPTAIN','MEMBER']);
   error(await f.call(x,'get','/api/teams/me/members'),404,'NO_TEAM');
   error(await f.call(m,'delete',`/api/teams/me/members/${cap.user.id}`),403,'FORBIDDEN');
+  error(await f.call(cap,'delete',`/api/teams/me/members/${cap.user.id.toUpperCase()}`),400,'INVALID_TARGET');
   await f.hexes(cap,2);await f.hexes(m,1);
   const tb=await f.call(x,'get','/api/community/team-leaderboard');const row=tb.body.teams.find(r=>r.id===team.id);assert.equal(row.hexes,3);assert.equal(row.isMine,false);
   const tl=await f.call(m,'get','/api/community/leaderboard?scope=team&metric=hexes');assert.equal(tl.body.entries.length,2);assert.equal(tl.body.entries[0].value,2);
@@ -139,5 +143,56 @@ module.exports=({prisma,config})=>{
   const again=await Promise.all([1,2,3].map(()=>f.call(winner,'post','/api/teams/join',{inviteCode:team.inviteCode})));
   assert.ok(again.every(r=>r.status===409));
   assert.equal(await prisma.teamMember.count({where:{teamId:team.id,role:'CAPTAIN'}}),1);
+ });
+ test('COMM-06 leaderboard total survives an offset past the end; team notices do not name PRIVATE runners',async t=>{
+  const f=await fixture(t),a=await f.signup(),b=await f.signup();
+  await f.hexes(a,2);await f.hexes(b,1);
+  const r=await f.call(a,'get','/api/community/leaderboard?metric=hexes&scope=global&limit=5&offset=5000');
+  assert.equal(r.status,200);assert.equal(r.body.entries.length,0);assert.ok(r.body.total>=2,'total is the board size, not 0');
+  const cap=await f.signup(),priv=await f.signup({visibility:'PRIVATE'}),pub=await f.signup({name:'Visible Vera'});
+  const team=await f.newTeam(cap);
+  assert.equal((await f.call(priv,'post','/api/teams/join',{inviteCode:team.inviteCode})).status,200);
+  assert.equal((await f.call(pub,'post','/api/teams/join',{inviteCode:team.inviteCode})).status,200);
+  const bodies=(await prisma.notification.findMany({where:{userId:cap.user.id,title:'New team member'}})).map(n=>n.body);
+  assert.ok(bodies.some(x=>x.startsWith('A runner joined')));assert.ok(bodies.some(x=>x.startsWith('Visible Vera joined')));
+  assert.ok(!bodies.some(x=>x.includes(priv.user.displayName)),'private name never reaches the captain notice');
+ });
+ test('COMM-07 only a current captain can remove members (stale captain role is rechecked)',async t=>{
+  const f=await fixture(t),cap=await f.signup(),m1=await f.signup(),m2=await f.signup(),team=await f.newTeam(cap);
+  for(const m of [m1,m2])assert.equal((await f.call(m,'post','/api/teams/join',{inviteCode:team.inviteCode})).status,200);
+  error(await f.call(m1,'delete',`/api/teams/me/members/${m2.user.id}`),403,'FORBIDDEN');
+  assert.equal((await f.call(cap,'post','/api/teams/leave')).status,200);// m1 (oldest) is captain now
+  error(await f.call(cap,'delete',`/api/teams/me/members/${m2.user.id}`),403,'FORBIDDEN');
+  assert.equal(await prisma.teamMember.count({where:{teamId:team.id}}),2);
+  assert.equal((await f.call(m1,'delete',`/api/teams/me/members/${m2.user.id}`)).status,200);
+ });
+
+ test('COMM-05 team activity: weekly totals, privacy-safe feed, valid runs only, cursor pagination, team scope',async t=>{
+  const f=await fixture(t),cap=await f.signup({visibility:'PUBLIC',name:'Cap Public'}),priv=await f.signup({visibility:'PRIVATE'}),fol=await f.signup({visibility:'FOLLOWERS'}),out=await f.signup();
+  error(await f.call(cap,'get','/api/teams/me/activity'),404,'NO_TEAM');
+  const team=await f.newTeam(cap);
+  for(const a of [priv,fol])assert.equal((await f.call(a,'post','/api/teams/join',{inviteCode:team.inviteCode})).status,200);
+  const now=Date.now(),h=n=>new Date(now-n*60000);
+  const r1=await f.run(cap,{distanceM:3000,startedAt:h(10)}),r2=await f.run(priv,{distanceM:2000,startedAt:h(20)}),r3=await f.run(fol,{distanceM:1000,startedAt:h(30)});
+  await f.run(priv,{distanceM:9999,startedAt:h(40),status:'FLAGGED'});await f.run(out,{distanceM:7777,startedAt:h(5)});
+  const del=await f.run(cap,{distanceM:8888,startedAt:h(50)});await prisma.run.update({where:{id:del.id},data:{deletedAt:new Date()}});
+  const old=await f.run(cap,{distanceM:4444,startedAt:new Date(now-30*86400000)});
+  let c=BigInt('0x8b2a1000000')+BigInt(Math.floor(Math.random()*1e9))*4096n;
+  await prisma.runHex.createMany({data:[[r1,'CAPTURED'],[r1,'REFRESHED'],[r2,'CAPTURED'],[r3,'ON_COOLDOWN']].map(([r,outcome])=>({runId:r.id,h3Index:(c+=4096n),outcome}))});
+  const res=await f.call(cap,'get','/api/teams/me/activity');assert.equal(res.status,200,JSON.stringify(res.body));
+  const {totals}=res.body;assert.equal(totals.distanceM,6000,'week totals exclude flagged, deleted, old and non-team runs');
+  assert.equal(totals.activeMembers,3);assert.equal(totals.memberCount,3);assert.equal(totals.hexes,3);
+  assert.deepEqual(res.body.runs.map(r=>r.id),[r1.id,r2.id,r3.id,old.id],'valid undeleted team runs only, newest first (feed is not limited to this week)');
+  const priv1=res.body.runs[1];assert.equal(priv1.runner.displayName,'A runner');assert.equal(priv1.runner.id,null);assert.equal(priv1.runner.canOpen,false);
+  assert.ok(!JSON.stringify(res.body).includes(priv.user.id)&&!JSON.stringify(res.body).includes(priv.user.displayName),'private member never identified');
+  assert.equal(res.body.runs[2].runner.displayName,'A runner','FOLLOWERS member hidden from a non-follower');
+  assert.equal(res.body.runs[0].runner.displayName,'Cap Public');assert.ok(res.body.runs.every(r=>!('routePolyline' in r)&&!('route' in r)));
+  const own=await f.call(priv,'get','/api/teams/me/activity');assert.equal(own.body.runs[1].runner.displayName,priv.user.displayName);assert.equal(own.body.runs[1].isMe,true);
+  const p1=await f.call(cap,'get','/api/teams/me/activity?limit=2');assert.equal(p1.body.runs.length,2);assert.ok(p1.body.nextCursor);
+  const p2=await f.call(cap,'get',`/api/teams/me/activity?limit=2&cursor=${p1.body.nextCursor}`);assert.deepEqual(p2.body.runs.map(r=>r.id),[r3.id,old.id]);assert.equal(p2.body.nextCursor,null);
+  error(await f.call(cap,'get','/api/teams/me/activity?cursor=garbage'),400,'INVALID_CURSOR');
+  error(await f.call(cap,'get','/api/teams/me/activity?limit=0'),400,'INVALID_INPUT');
+  error(await f.call(out,'get','/api/teams/me/activity'),404,'NO_TEAM');
+  assert.equal((await request(f.app).get('/api/teams/me/activity')).status,401);
  });
 };

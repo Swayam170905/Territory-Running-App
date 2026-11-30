@@ -1,0 +1,47 @@
+/* Celebration takeover (lazy chunk). Tokens only; transform and opacity animation only.
+   The whole sequence fits the 3 s moment: fade 240 ms, figure 480 ms, ribbon 480 ms, badge 480 ms; the hex
+   stagger is 120 ms apart for the first 30 hexes. Reduced motion (.cine--still or the media query): none of it. */
+.cine { position: fixed; inset: 0; z-index: 55; display: grid; grid-template-rows: 1fr auto; overflow-y: auto; overscroll-behavior: contain;
+  padding: max(var(--sp-6), var(--safe-top)) max(var(--gutter), var(--safe-right)) max(var(--sp-4), var(--safe-bottom)) max(var(--gutter), var(--safe-left));
+  background: radial-gradient(120% 70% at 50% 30%, var(--cine-glow) 0%, transparent 70%), var(--bg); color: var(--text);
+  animation: scrim-in var(--dur-3) var(--ease-decelerate) both; --cine-glow: var(--accent-dim); }
+.cine--pb, .cine--season { --cine-glow: var(--ember-dim); }
+.cine:focus { outline: none; }
+.cine-stage { display: grid; align-content: center; justify-items: center; gap: var(--sp-3); min-width: 0; text-align: center; }
+.cine-title { margin: 0; font: 700 var(--fs-title-1)/var(--lh-title-1) var(--font-display); color: var(--hero-ink); overflow-wrap: anywhere; }
+.cine-label { margin: 0; font: 600 var(--fs-body)/var(--lh-body) var(--font-body); color: var(--text-2); overflow-wrap: anywhere; }
+.cine-figure { display: flex; align-items: baseline; justify-content: center; gap: var(--sp-2); margin: 0; animation: pop-in var(--dur-5) var(--ease-decelerate) both; animation-delay: var(--dur-2); }
+.cine-value { font: 700 var(--fs-hero)/var(--lh-hero) var(--font-display); font-variant-numeric: tabular-nums; letter-spacing: -.01em; color: var(--accent); }
+.cine--pb .cine-value, .cine--season .cine-value { color: var(--ember-text); }
+.cine-unit { font: 600 var(--fs-title-1)/1 var(--font-display); color: var(--text-2); }
+.cine-actions { display: grid; gap: var(--sp-2); width: min(100%, 420px); justify-self: center; padding-top: var(--sp-4); }
+.cine-hint, .cine-note { margin: 0; text-align: center; }
+.cine-hint { color: var(--text-3); }
+
+/* Hex capture: the route thumbnail with hexes landing on it. */
+.cine-map { width: min(100%, 340px); aspect-ratio: 300 / 220; }
+.cine-trail { display: block; width: 100%; height: 100%; }
+.cine-hex { fill: var(--accent-dim); stroke: var(--accent); stroke-width: 1; transform-box: fill-box; transform-origin: center;
+  animation: cine-hex-in var(--dur-3) var(--ease-decelerate) both; }
+.cine-route { fill: none; stroke: var(--hero-ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; opacity: .85; }
+@keyframes cine-hex-in { from { opacity: 0; transform: scale(.4); } to { opacity: 1; transform: none; } }
+
+/* Personal best: the ribbon drops in above the record. */
+.cine-ribbon { margin: 0 0 var(--sp-2); transform: rotate(-3deg); animation: cine-ribbon-drop var(--dur-5) var(--ease-decelerate) both; }
+.cine-ribbon span { display: inline-block; padding: var(--sp-2) var(--sp-5); border: 1px solid var(--ember-ring); border-radius: var(--r-chip);
+  background: var(--ember-dim); color: var(--ember-text); font: 700 var(--fs-title-2)/1.1 var(--font-display); text-transform: uppercase; letter-spacing: .04em; }
+@keyframes cine-ribbon-drop { from { opacity: 0; transform: translateY(-120%) rotate(-3deg); } 70% { opacity: 1; transform: translateY(6%) rotate(-3deg); } to { opacity: 1; transform: rotate(-3deg); } }
+.cine-more { margin: var(--sp-2) 0 0; padding: 0; list-style: none; color: var(--text-2); font-size: var(--fs-body-2); }
+
+/* Season end: a badge card with the rank and one stat. */
+.cine-badge { display: grid; justify-items: center; gap: var(--sp-2); width: min(100%, 360px); padding: var(--sp-6) var(--sp-5);
+  border: 1px solid var(--ember-ring); border-radius: var(--r-card); background: var(--raised); box-shadow: var(--shadow-raised-2);
+  animation: pop-in var(--dur-5) var(--ease-decelerate) both; }
+.cine-badge-icon { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: var(--ember-dim); color: var(--ember-text);
+  animation: badge-pop var(--dur-5) var(--ease-decelerate) both; animation-delay: var(--dur-4); }
+.cine-badge-icon svg { width: 32px; height: 32px; }
+.cine-stat { display: flex; justify-content: space-between; gap: var(--sp-3); width: 100%; margin: var(--sp-2) 0 0; padding-top: var(--sp-3); border-top: 1px solid var(--line); color: var(--text-2); }
+.cine-stat strong { color: var(--text); font-variant-numeric: tabular-nums; }
+
+.cine--still, .cine--still * { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { .cine, .cine * { animation: none !important; } }

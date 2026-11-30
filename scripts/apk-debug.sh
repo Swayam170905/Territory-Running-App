@@ -24,6 +24,14 @@ if [[ "$existing_debug_key" != "$ANDROID_USER_HOME/debug.keystore" && ! -e "$AND
   ln -s "$existing_debug_key" "$ANDROID_USER_HOME/debug.keystore"
 fi
 cd "$repo_root/mobile"
+# Push is decided at build time: without the Firebase file the web bundle hides every push control and never
+# calls PushNotifications.register() (which would crash natively), and MainActivity installs a safe stub.
+if [[ -f android/app/google-services.json ]]; then
+  printf 'google-services.json found: push notifications are ON in this build.\n'
+else
+  export VITE_PUSH_ENABLED=false
+  printf 'google-services.json not found: push notifications are OFF in this build (in-app notifications still work).\n'
+fi
 npm run build
 npx --no-install cap sync android
 printf 'sdk.dir=%s\n' "$ANDROID_HOME" > android/local.properties

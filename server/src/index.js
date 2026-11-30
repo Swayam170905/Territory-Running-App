@@ -9,6 +9,7 @@ async function main() {
   const config = readConfig();
   const prisma = new PrismaClient({ log: [] });
   const app = createApp({ prisma, config });
+  console.info(config.fcm ? 'Push notifications: FCM configured.' : 'Push notifications are off: FCM credentials are not configured.');
   let stopCleanup,stopRunCleanup;
   try { stopCleanup=await app.locals.profileJobs.start(); stopRunCleanup=await app.locals.runRetention.start(); }
   catch { stopCleanup?.(); await prisma.$disconnect(); throw new Error('Cleanup could not initialize. Check database migrations and private storage permissions.'); }
@@ -34,6 +35,7 @@ async function main() {
     server.close(async () => {
       await app.locals.profileJobs.drain();
       await app.locals.authJobs.drain();
+      await app.locals.push.drain();
       await prisma.$disconnect();
       clearTimeout(deadline);
     });

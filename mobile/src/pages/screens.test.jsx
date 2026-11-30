@@ -209,7 +209,7 @@ it('app bootstrap, offline and blocked states are explicit; resume/link watcher 
   auth.api.request.mockResolvedValue({ versionCode: 2 });
   const { user } = view(<App downloadUrl="http://localhost:5173/#download" nativeWatch={watch} />, auth, '/home');
   expect(screen.getByText('Restoring your sign-in securely…')).toBeVisible();
-  act(() => auth.emit(signedIn())); expect(await screen.findByRole('heading', { name: 'Your territory' })).toBeVisible();
+  act(() => auth.emit(signedIn())); expect(await screen.findByRole('link', { name: 'Start run' })).toBeVisible();
   await user.click(screen.getByRole('link', { name: 'Settings', exact: true })); expect(watch).toHaveBeenCalledOnce();
   act(() => auth.emit({ ...signedIn(), status: 'offline', message: 'Cannot reach the server.' })); expect(screen.getByText(/Uploads are paused/)).toBeVisible();
   act(() => auth.emit({ ...signedIn(), status: 'blocked', message: 'Account suspended. Data stays encrypted.' })); expect(screen.getByRole('heading', { name: 'Account unavailable' })).toBeVisible();
@@ -319,9 +319,9 @@ it('auth screens put Google first and validate email on blur with the right keyb
 it('settings groups account, privacy & data, and keeps delete last in its own danger section', () => {
   view(<SettingsPage />, fakeAuth(signedIn()));
   const titles = screen.getAllByRole('heading', { level: 2 }).map(h => h.textContent);
-  expect(titles).toEqual(['Account', 'Privacy & data', 'Appearance', 'Danger zone']);
+  expect(titles).toEqual(['Account', 'Privacy & data', 'Recording', 'Appearance', 'Danger zone']);
   expect(screen.getByRole('link', { name: /Delete account/ })).toHaveAttribute('href', '/settings/delete');
-  expect(screen.getByRole('link', { name: /Notifications/ })).toHaveAttribute('href', '/notifications');
+  expect(screen.getByRole('link', { name: /Notifications/ })).toHaveAttribute('href', '/settings/notifications');
 });
 
 it('UI-04 settings Theme defaults to System and applies Light and Dark instantly, stored locally', async () => {

@@ -1,5 +1,7 @@
 import {useCallback,useEffect,useState} from 'react';
+import {useNavigate} from 'react-router';
 import {useAuth} from '../auth/context.jsx';
+import {routeForNotification} from './service.js';
 import {Button,EmptyState,ErrorState,InlineNotice,Section,Skeleton} from '../ui/index.jsx';
 import {useUnread} from './unread.jsx';
 
@@ -18,6 +20,13 @@ export function NotificationsPage(){
     }catch(e){if(first)setPhase('error');setError(message(e));}finally{setMore(false);}
   },[auth]);
   useEffect(()=>{load(null);},[load]);
+  const navigate=useNavigate();
+  // A row with a target (run, runner, challenge…) opens it; marking read never waits for the network.
+  function open(n){
+    read(n);
+    const to=n.target?routeForNotification({type:n.type,targetKind:n.target.kind,targetId:n.target.id}):null;
+    if(to&&to!=='/notifications')navigate(to);
+  }
   async function read(n){
     if(n.read)return;
     setItems(old=>old.map(o=>o.id===n.id?{...o,read:true}:o));
@@ -33,13 +42,14 @@ export function NotificationsPage(){
   return <section className="notifications-page"><div className="page-head"><h1>Notifications</h1>{phase==='ready'&&anyUnread&&<Button variant="ghost" size="sm" onClick={readAll}>Mark all as read</Button>}</div>
     {phase==='loading'&&<Skeleton shape="row" lines={4} label="Loading notifications…"/>}
     {phase==='error'&&<ErrorState onRetry={()=>load(null)} label="Try again">{error}</ErrorState>}
-    {phase==='ready'&&!items.length&&<EmptyState title="You’re all caught up">Run results, territory changes and badges appear here after your next run.</EmptyState>}
+    {phase==='ready'&&!items.length&&<EmptyState art="notifications" title="You’re all caught up">Run results, territory changes and badges appear here after your next run.</EmptyState>}
     {phase==='ready'&&items.length>0&&<>
       {items.reduce((groups,n)=>{const k=dayKey(n.createdAt),g=groups.at(-1);if(g&&g.k===k)g.rows.push(n);else groups.push({k,rows:[n]});return groups;},[]).map(g=><Section key={g.k} title={dayLabel(g.rows[0].createdAt)}><ul className="notice-list">{g.rows.map(n=><li key={n.id} className={`notice-item${n.read?'':' unread'}`}>
-        <button type="button" onClick={()=>read(n)} aria-label={`${n.title}${n.read?'':', unread. Mark as read'}`}>
+        <button type="button" onClick={()=>open(n)} aria-label={`${n.title}${n.read?'':', unread'}${n.target?'. Open':n.read?'':'. Mark as read'}`}>
           <span className="notice-dot" aria-hidden="true"/><span className="notice-text"><strong>{n.title}</strong>{n.body&&<span>{n.body}</span>}<time dateTime={n.createdAt} className="small">{when(n.createdAt)}</time></span>
         </button></li>)}</ul></Section>)}
       {cursor&&<Button variant="secondary" block loading={more} onClick={()=>load(cursor)}>Load older</Button>}
       {error&&<InlineNotice error>{error}</InlineNotice>}</>}
+    <Button variant="ghost" size="sm" to="/settings/notifications">Notification settings</Button>
   </section>;
 }

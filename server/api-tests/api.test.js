@@ -152,8 +152,15 @@ require('./profile-name-cases')({ prisma, pool, config });
 require('./profile-cases')({ prisma, pool, config });
 require('./run-cases')({prisma,pool,config});
 require('./community-cases')({prisma,config});
+require('./social-cases')({prisma,config});
+require('./preview-cases')({prisma,config});
+require('./goal-cases')({prisma,config});
+require('./gear-cases')({prisma,config});
+require('./challenge-cases')({prisma,config});
 require('./stats-cases')({prisma,config});
 require('./notification-cases')({prisma,config});
+require('./push-cases')({prisma,config});
+require('./wider-cases')({prisma,config});
 
 test('release registration copies exact bytes, hashes them and idempotently upserts without deactivating older releases', async () => {
   const source = path.join(directory, 'test-source.apk');
@@ -206,7 +213,13 @@ test('every non-public API route rejects anonymous callers', async () => {
     ['get', '/api/users/00000000-0000-4000-8000-000000000000/profile'], ['get', '/api/admin/users/00000000-0000-4000-8000-000000000000/name-history'],
     ['post', '/api/me/export'], ['delete', '/api/me'], ['get', '/api/community/leaderboard'], ['get', '/api/community/feed'],
     ['put', '/api/users/00000000-0000-4000-8000-000000000000/follow'], ['post', '/api/teams'], ['get', '/api/me/stats/overview'],
-    ['get', '/api/me/notifications'], ['post', '/api/me/notifications/read-all'], ['get', '/api/me/consents']];
+    ['get', '/api/me/notifications'], ['post', '/api/me/notifications/read-all'], ['get', '/api/me/consents'],
+    ['patch', '/api/runs/00000000-0000-4000-8000-000000000000'], ['put', '/api/runs/00000000-0000-4000-8000-000000000000/kudos'],
+    ['delete', '/api/runs/00000000-0000-4000-8000-000000000000/kudos'], ['get', '/api/runs/00000000-0000-4000-8000-000000000000/comments'],
+    ['post', '/api/runs/00000000-0000-4000-8000-000000000000/comments'], ['delete', '/api/runs/00000000-0000-4000-8000-000000000000/comments/00000000-0000-4000-8000-000000000000'],
+    ['put', '/api/users/00000000-0000-4000-8000-000000000000/block'], ['delete', '/api/users/00000000-0000-4000-8000-000000000000/block'],
+    ['get', '/api/me/blocks'], ['post', '/api/reports'], ['get', '/api/me/follow-requests'],
+    ['post', '/api/me/follow-requests/00000000-0000-4000-8000-000000000000/accept'], ['post', '/api/me/follow-requests/00000000-0000-4000-8000-000000000000/decline']];
   for (const [method, url] of routes) {
     const response = await request(app)[method](url);
     assert.equal(response.status, 401, `${method} ${url}`);

@@ -172,7 +172,7 @@ public final class RunRuntime implements SensorEventListener {
             .put("segmentStart",acknowledged).put("activeMs",0).put("nextSeq",0).put("uploadedSeq",-1)
             .put("controls",new JSONArray()).put("controlAck",0).put("events",new JSONArray()).put("eventsAck",0)
             .put("invalid",0).put("invalidSent",0).put("distance",0).put("lastMoveTime",Math.max(start+1,acknowledged)).put("lastMoveActive",0)
-            .put("foregroundOnly",!background()).put("miles",input.optBoolean("miles")).put("simulated",input.optBoolean("simulated"));
+            .put("foregroundOnly",!background()).put("miles",input.optBoolean("miles")).put("autoPause",input.optBoolean("autoPause")).put("simulated",input.optBoolean("simulated"));
         if(acknowledged-start>5000){
             control("pause",UUID.randomUUID().toString(),start+1,"PROCESS_RECOVERY");
             String segment=UUID.randomUUID().toString();control("resume",segment,acknowledged,"PROCESS_RECOVERY");run.put("segmentId",segment);
@@ -372,7 +372,7 @@ public final class RunRuntime implements SensorEventListener {
         if(run!=null){long now=normalizedNow(),elapsed=activeMs(now);value.put("runId",run.optString("runId")).put("distanceM",run.optDouble("distance")).put("elapsedMs",elapsed).put("pointCount",run.optInt("nextSeq"))
             .put("units",run.optBoolean("miles")?"mi":"km").put("pendingActions",run.optJSONArray("controls")==null?0:run.getJSONArray("controls").length()-run.optInt("controlAck"))
             .put("pendingPoints",Math.max(0,run.optInt("nextSeq")-run.optInt("uploadedSeq",-1)-1)).put("weakGps",!run.has("lastFixMono")||RecordingPolicy.weakFix(SystemClock.elapsedRealtime()-run.optLong("lastFixMono")))
-            .put("gettingGps",!run.has("lastFixMono")||(now-run.optLong("start")<15000&&!run.has("anchor"))).put("recovery",run.optBoolean("recovery")).put("reboot",run.optBoolean("reboot")).put("foregroundOnly",run.optBoolean("foregroundOnly")).put("pauseReason",run.optString("pauseReason")).put("simulated",run.optBoolean("simulated"));}
+            .put("gettingGps",!run.has("lastFixMono")||(now-run.optLong("start")<15000&&!run.has("anchor"))).put("recovery",run.optBoolean("recovery")).put("reboot",run.optBoolean("reboot")).put("foregroundOnly",run.optBoolean("foregroundOnly")).put("pauseReason",run.optString("pauseReason")).put("simulated",run.optBoolean("simulated")).put("autoPause",run.optBoolean("autoPause"));}
         return value;
     }
     private void tick(){synchronized(this){try{
@@ -384,8 +384,9 @@ public final class RunRuntime implements SensorEventListener {
             else if(!locationEnabled()){if(state.equals("ACTIVE")){pauseAt(normalizedNow(),"GPS_OFF");event("GPS_OFF",normalizedNow(),new JSONObject());persist();autoGps=true;}stopCollection();message="Location services are off. Recording is paused.";}
             else if(autoGps){autoGps=false;event("GPS_ON",normalizedNow(),new JSONObject());resumeAt(normalizedNow(),"GPS_ON");persist();collect();message="";}
             long quiet=normalizedNow()-run.optLong("lastMoveTime",run.optLong("start"));
-            if(RecordingPolicy.stationary(quiet,state.equals("ACTIVE")).equals("FINISH"))finishAt(run.optLong("lastMoveTime",run.optLong("start")+1),"STATIONARY");
-            else if(RecordingPolicy.stationary(quiet,"ACTIVE".equals(run.optString("state"))).equals("PAUSE")){pauseAt(normalizedNow(),"NO_MOVEMENT");event("NO_MOVEMENT",normalizedNow(),new JSONObject());persist();message="Still running? Recording is paused because you have not moved.";}
+            boolean auto=run.optBoolean("autoPause");
+            if(RecordingPolicy.stationary(quiet,state.equals("ACTIVE"),auto).equals("FINISH"))finishAt(run.optLong("lastMoveTime",run.optLong("start")+1),"STATIONARY");
+            else if(RecordingPolicy.stationary(quiet,"ACTIVE".equals(run.optString("state")),auto).equals("PAUSE")){pauseAt(normalizedNow(),"NO_MOVEMENT");event("NO_MOVEMENT",normalizedNow(),new JSONObject());persist();message=auto?"Auto-paused. Recording resumes when you move.":"Still running? Recording is paused because you have not moved.";}
             if(run!=null&&normalizedNow()-run.optLong("start")>=RunMath.MAX_MS)finishAt(run.optLong("start")+RunMath.MAX_MS,"LIMIT");
         }
         if(run!=null&&SystemClock.elapsedRealtime()-lastSync>=30000){lastSync=SystemClock.elapsedRealtime();if(syncObserver!=null)syncObserver.run();}

@@ -1,0 +1,8 @@
+/* Overtake mini-map: neighbours in a quiet outline, the lost cell in Ember. Three soft pulses in 1.2 s
+   (opacity and scale only); reduced motion keeps the Ember cell still. */
+.overtake-map { display: block; width: 120px; height: 96px; margin: var(--sp-2) auto 0; }
+.overtake-cell { fill: var(--fill-2); stroke: var(--line-strong); stroke-width: 1; }
+.overtake-lost { fill: var(--ember-dim); stroke: var(--ember); stroke-width: 2; transform-box: fill-box; transform-origin: center; }
+.overtake-map.is-pulsing .overtake-lost { animation: overtake-pulse calc(var(--pulse-ms, 1200ms) / 3) var(--ease-standard) 3; }
+@keyframes overtake-pulse { 0%, 100% { opacity: 1; transform: none; } 50% { opacity: .45; transform: scale(1.18); } }
+@media (prefers-reduced-motion: reduce) { .overtake-map.is-pulsing .overtake-lost { animation: none; } }

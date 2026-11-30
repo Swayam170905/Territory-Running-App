@@ -14,12 +14,15 @@ it('Section groups rows under a labelled heading; plain sections drop the surfac
   expect(within(plain).getByRole('heading', { level: 2 })).toHaveTextContent('This week4.20 km in 2 runs');
 });
 
-it('EmptyState compact keeps the title and text but no illustration; default shows one', () => {
-  const { container, rerender } = render(<EmptyState compact title="No runs this week">Runs show up here.</EmptyState>);
+it('EmptyState shows its illustration at 96 px, 56 px when compact, and none without art', () => {
+  const { container, rerender } = render(<EmptyState compact art="runs" title="No runs this week">Runs show up here.</EmptyState>);
   expect(screen.getByRole('heading', { name: 'No runs this week' })).toBeVisible();
-  expect(container.querySelector('svg')).toBeNull();
+  expect(container.querySelector('svg.ui-illo')).toHaveAttribute('width', '56');
+  rerender(<EmptyState art="runs" title="No runs yet">Runs show up here.</EmptyState>);
+  expect(container.querySelector('.ui-empty > svg.ui-illo')).toHaveAttribute('width', '96');
+  expect(container.querySelector('svg.ui-illo')).toHaveAttribute('aria-hidden', 'true');
   rerender(<EmptyState title="No runs yet">Runs show up here.</EmptyState>);
-  expect(container.querySelector('.ui-empty svg')).not.toBeNull();
+  expect(container.querySelector('svg')).toBeNull();
 });
 
 it('RunStats live leads with distance; compact keeps the same order in three columns', () => {

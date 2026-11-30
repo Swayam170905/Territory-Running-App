@@ -58,3 +58,17 @@ it('groups notifications under day headings', async () => {
   expect(await screen.findByRole('heading', { name: 'Today' })).toBeVisible();
   expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(2);
 });
+
+it('a notification with a target opens it and is marked read; rows link to notification settings', async () => {
+  const target = { ...note(3), type: 'KUDOS', target: { kind: 'run', id: '00000000-0000-4000-8000-0000000000aa' } };
+  const { Routes, Route } = await import('react-router');
+  const request = vi.fn(async path => path.endsWith('unread-count') ? { unreadCount: 1 } : path.includes('/read') ? { unreadCount: 0 } : { notifications: [target], nextCursor: null, unreadCount: 1 });
+  const snap = { status: 'authenticated', user: session().user, message: '' };
+  const auth = { getSnapshot: () => snap, subscribe: () => () => {}, api: { request } };
+  render(<AuthContext.Provider value={auth}><MemoryRouter initialEntries={['/notifications']}><UnreadProvider api={{ request }} userId={snap.user.id}><Routes>
+    <Route path="/notifications" element={<NotificationsPage/>}/><Route path="/run/history/:id" element={<p>Run detail page</p>}/></Routes></UnreadProvider></MemoryRouter></AuthContext.Provider>);
+  expect(screen.getByRole('link', { name: 'Notification settings' })).toHaveAttribute('href', '/settings/notifications');
+  await userEvent.setup().click(await screen.findByRole('button', { name: /Title 3, unread\. Open/ }));
+  expect(await screen.findByText('Run detail page')).toBeVisible();
+  expect(request).toHaveBeenCalledWith(`/api/me/notifications/${target.id}/read`, { method: 'POST', body: {} });
+});

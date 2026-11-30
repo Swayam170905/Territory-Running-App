@@ -4,7 +4,7 @@ import {ApiError} from '../auth/errors.js';
 const tick=()=>new Promise(resolve=>setTimeout(resolve,0));
 const runId='11111111-1111-4111-8111-111111111111';
 function setup(){
- let clock=1000,auth={status:'authenticated'},saved={state:'IDLE',ownerScope:'scope'},intent={},jobs=[],listeners={},failure=null,requests=[];
+ let prefs={autoPause:false},clock=1000,auth={status:'authenticated'},saved={state:'IDLE',ownerScope:'scope'},intent={},jobs=[],listeners={},failure=null,requests=[],copies=[];
  const native={addListener:vi.fn(async(name,listener)=>{listeners[name]=listener;}),deviceInfo:vi.fn(async()=>({installId:runId,versionCode:6})),setOwner:vi.fn(async()=>saved),snapshot:vi.fn(async()=>saved),
   permissions:vi.fn(async()=>({location:'precise',background:true,notifications:true,activity:true,gps:true,storageBytes:9999999})),
   prepareIntent:vi.fn(async({body})=>(intent=structuredClone(body))),intent:vi.fn(async()=>intent),clearIntent:vi.fn(async()=>{intent={};}),
@@ -24,9 +24,9 @@ function setup(){
   if(path.endsWith('/finish'))return {run:{id:runId,status:'PENDING_VALIDATION'}};
   return {highestSeq:99999,recordingAllowed:true};
  })};
- const recorder=createRecordingController({api,native,getAuth:()=>auth,now:()=>clock,random:()=>.5});
+ const recorder=createRecordingController({api,native,getAuth:()=>auth,now:()=>clock,random:()=>.5,getPrefs:()=>prefs,keepCopy:copies.push.bind(copies)});
  async function ready(){recorder.source.resume('owner');await tick();await tick();native.suspend.mockClear();}
- return {recorder,api,native,requests,ready,emit:data=>listeners.stateChanged?.(data),jobs:value=>{jobs=value;},saved:value=>{saved={...saved,...value};},fail:value=>{failure=value;},clock:value=>{clock=value;},auth:value=>{auth={status:value};}};
+ return {copies,recorder,api,native,requests,ready,emit:data=>listeners.stateChanged?.(data),jobs:value=>{jobs=value;},saved:value=>{saved={...saved,...value};},fail:value=>{failure=value;},prefs:value=>{prefs=value;},clock:value=>{clock=value;},auth:value=>{auth={status:value};}};
 }
 it('LIFE-07 an acknowledged run continues offline while uploading pauses; a fresh offline start is blocked',async()=>{
  const f=setup();await f.ready();await f.recorder.prepare();await f.recorder.start();
@@ -106,4 +106,44 @@ it('LIFE-05 recreating the controller reuses the installed journal lease and fin
 });
 it('AUTH-07 metadata from the prior runner never remains in the next account screen snapshot',async()=>{
  const f=setup();f.saved({state:'PAUSED',distanceM:9876,elapsedMs:123000,runId,simulated:true});await f.ready();f.recorder.source.pause('session-ended');expect(f.recorder.getSnapshot()).toMatchObject({state:'IDLE',distanceM:0,elapsedMs:0,runId:null,simulated:false,ownerId:null});expect(f.native.erase).not.toHaveBeenCalled();
+});
+
+it('RUN-AUTO auto-pause is sent to the recorder only when the runner turned it on (off by default)',async()=>{
+ const f=setup();await f.ready();await f.recorder.start();
+ expect(f.native.start).toHaveBeenLastCalledWith(expect.objectContaining({autoPause:false}));
+ f.saved({state:'IDLE'});f.prefs({autoPause:true});await f.recorder.start();
+ expect(f.native.start).toHaveBeenLastCalledWith(expect.objectContaining({autoPause:true}));
+});
+
+it('RUNERR-02 a 404/410 on upload stops the loop, keeps the points, and offers keep-a-copy and discard',async()=>{
+ const f=setup();await f.ready();
+ f.jobs([{id:'j1',runId,action:'points',body:{points:[{seq:0}]}}]);f.fail(new ApiError('RUN_NOT_FOUND','gone',404));
+ await f.recorder.retry().catch(()=>{});
+ expect(f.recorder.getSnapshot()).toMatchObject({sync:'blocked',deadRun:{runId},error:''});
+ const calls=f.api.request.mock.calls.length;await f.recorder.retry();expect(f.api.request.mock.calls.length).toBe(calls);
+ expect(f.native.acknowledge).not.toHaveBeenCalled();expect(f.native.erase).not.toHaveBeenCalled();
+ await f.recorder.keepCopy();expect(f.copies[0]).toMatchObject({runId,action:'points',upload:{points:[{seq:0}]}});
+ await f.recorder.discardUnsent();expect(f.native.erase).toHaveBeenCalledWith({ownerId:'owner'});expect(f.recorder.getSnapshot()).toMatchObject({deadRun:null,state:'IDLE'});
+});
+it('RUNERR-03 410 behaves the same; a 404 on a delete counts as done',async()=>{
+ const f=setup();await f.ready();f.jobs([{id:'j1',runId,action:'finish',body:{}}]);f.fail(new ApiError('RUN_GONE','gone',410));
+ await f.recorder.retry().catch(()=>{});expect(f.recorder.getSnapshot().deadRun).toEqual({runId});
+ const g=setup();await g.ready();g.jobs([{id:'j2',runId,action:'delete',body:{}}]);g.fail(new ApiError('RUN_NOT_FOUND','gone',404));
+ await g.recorder.retry();expect(g.native.acknowledge).toHaveBeenCalled();expect(g.recorder.getSnapshot().deadRun).toBeUndefined();
+});
+it('RUNERR-04 a clock error shows the check-your-clock message and keeps retrying automatically',async()=>{
+ const f=setup();await f.ready();f.jobs([{id:'j1',runId,action:'points',body:{}}]);f.fail(new ApiError('FUTURE_TIMESTAMP','x',400));
+ await f.recorder.retry().catch(()=>{});expect(f.recorder.getSnapshot().error).toMatch(/check your phone clock/i);expect(f.recorder.getSnapshot().deadRun).toBeUndefined();
+ f.fail(null);f.clock(10**7);await f.recorder.retry();expect(f.native.acknowledge).toHaveBeenCalled();expect(f.recorder.getSnapshot().error).toBe('');
+});
+it('PACE-START sends the start sheet pace target in the persisted start body, and nothing when unset',async()=>{
+ const {runSetup}=await import('./setup.js');
+ localStorage.clear();runSetup.reset();
+ let f=setup();await f.ready();await f.recorder.start();
+ expect(f.requests.find(r=>r.path==='/api/runs').body.paceTarget).toBeUndefined();
+ runSetup.update({paceTarget:{minSecPerKm:300,maxSecPerKm:345}});
+ f=setup();await f.ready();await f.recorder.start();
+ const body=f.requests.find(r=>r.path==='/api/runs').body;
+ expect(body.paceTarget).toEqual({minSecPerKm:300,maxSecPerKm:345});expect(await f.native.intent()).toEqual(body);
+ runSetup.clear();
 });

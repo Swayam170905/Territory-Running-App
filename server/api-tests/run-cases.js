@@ -184,6 +184,16 @@ module.exports=({prisma,config})=>{
   const f=await fixture(t),a=await f.signup(),r=await f.start(a);await f.upload(a,r,[f.point(r,0)]);await f.call(a,'post',`/api/runs/${r.id}/finish`,{endedAt:new Date().toISOString()});const active=await f.start(a);await f.upload(a,active,[f.point(active,0)]);
   const service=createRunRetention({prisma,config:f.settings,clock:()=>new Date(Date.now()+366*86400000)});await service.cleanup();await service.cleanup();assert.equal(await prisma.runPoint.count({where:{runId:r.id}}),0);assert.equal(await prisma.runPoint.count({where:{runId:active.id}}),1);const retained=await prisma.run.findUnique({where:{id:r.id}});assert.equal(retained.status,'REJECTED');assert.ok(retained.runSignals.rawPointsPurgedAt);assert.deepEqual(retained.runSignals.pointMeta,{});
  });
+ test('LIFE-11 retention pages past 50 expired runs, purges each once and skips already purged runs',async t=>{
+  const f=await fixture(t),a=await f.signup(),old=new Date(Date.now()-400*86400000),ids=[];
+  for(let i=0;i<55;i++){const run=await prisma.run.create({data:{userId:a.user.id,clientRunId:randomUUID(),startedAt:new Date(+old+i*1000),endedAt:new Date(+old+i*1000+600000),durationS:600,distanceM:0,status:'REJECTED',appVersion:'0.4.0',runSignals:{version:1,pointMeta:{1:{}}}}});ids.push(run.id);
+   await prisma.runPoint.create({data:{runId:run.id,seq:0,lat:19.07,lng:72.87,recordedAt:new Date(+old+i*1000+1000),accuracyM:5,provider:'gps',isMock:false}});}
+  const service=createRunRetention({prisma,config:f.settings});await service.cleanup();
+  assert.equal(await prisma.runPoint.count({where:{runId:{in:ids}}}),0);
+  const rows=await prisma.run.findMany({where:{id:{in:ids}}});assert.ok(rows.every(r=>r.runSignals.rawPointsPurgedAt&&Object.keys(r.runSignals.pointMeta).length===0));
+  const stamp=rows[0].runSignals.rawPointsPurgedAt;await new Promise(r=>setTimeout(r,5));await service.cleanup();
+  assert.equal((await prisma.run.findUnique({where:{id:rows[0].id}})).runSignals.rawPointsPurgedAt,stamp);
+ });
  test('LIFE-06 history and point pagination are stable, owner-only, and omit soft-deleted runs',async t=>{
   const f=await fixture(t),a=await f.signup(),r=await f.start(a);await f.upload(a,r,[f.point(r,0),f.point(r,1),f.point(r,2)]);await f.call(a,'post',`/api/runs/${r.id}/finish`,{endedAt:new Date().toISOString()});const second=await f.start(a);
   const first=await f.call(a,'get','/api/runs?limit=1');assert.equal(first.body.runs.length,1);assert.ok(first.body.nextCursor);const next=await f.call(a,'get',`/api/runs?limit=1&cursor=${first.body.nextCursor}`);assert.equal(next.body.runs.length,1);assert.notEqual(next.body.runs[0].id,first.body.runs[0].id);

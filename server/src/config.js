@@ -8,6 +8,24 @@ function integer(value, fallback, name, min, max) {
   return Number(raw);
 }
 
+// Optional Firebase Cloud Messaging service account. Unset means push is off (the API still works).
+// FCM_SERVICE_ACCOUNT_FILE points at the downloaded key file; FCM_SERVICE_ACCOUNT_JSON holds its content for hosts without files.
+// Neither value is ever logged; the private key is a non-enumerable property so it cannot leak through JSON or inspection.
+function readFcm(env) {
+  const file = env.FCM_SERVICE_ACCOUNT_FILE, inline = env.FCM_SERVICE_ACCOUNT_JSON;
+  if (!file && !inline) return null;
+  let key;
+  try { key = JSON.parse(inline || require('node:fs').readFileSync(file, 'utf8')); }
+  catch { throw new Error('FCM_SERVICE_ACCOUNT_FILE or FCM_SERVICE_ACCOUNT_JSON could not be read as a Firebase service account key.'); }
+  const projectId = env.FCM_PROJECT_ID || key?.project_id;
+  if (typeof key?.client_email !== 'string' || typeof key?.private_key !== 'string' || !/^[a-z][a-z0-9-]{4,60}$/.test(projectId || '')) {
+    throw new Error('The Firebase service account key needs client_email, private_key and a valid project id.');
+  }
+  const fcm = { projectId, clientEmail: key.client_email };
+  Object.defineProperty(fcm, 'privateKey', { value: key.private_key, enumerable: false });
+  return fcm;
+}
+
 function readConfig(env = process.env) {
   let database;
   try { database = new URL(env.DATABASE_URL); } catch { throw new Error('DATABASE_URL must be a PostgreSQL connection URL.'); }
@@ -32,6 +50,11 @@ function readConfig(env = process.env) {
     if (['127.0.0.1', 'localhost'].includes(env.HOST ?? '127.0.0.1') && env.ALLOW_LOOPBACK_HOST !== 'true') {
       throw new Error('HOST must be 0.0.0.0 (or a public interface) in production, or set ALLOW_LOOPBACK_HOST=true behind a local proxy.');
     }
+  }
+  // Behind a proxy with TRUST_PROXY=0 every client shares the proxy's IP, so one
+  // campus-wide rate-limit bucket locks everybody out. Make the choice explicit.
+  if (env.NODE_ENV === 'production' && env.TRUST_PROXY === undefined) {
+    throw new Error('TRUST_PROXY must be set in production (number of reverse proxies; 0 only when clients connect directly).');
   }
   const trustProxyRaw = env.TRUST_PROXY ?? '0';
   if (!/^\d{1,2}$/.test(trustProxyRaw)) throw new Error('TRUST_PROXY must be the number of reverse proxies in front of the API (0-99).');
@@ -76,7 +99,16 @@ function readConfig(env = process.env) {
     pointRetentionDays:integer(env.POINT_RETENTION_DAYS,365,'POINT_RETENTION_DAYS',1,3650),
     runWriteLimit:integer(env.RUN_WRITE_LIMIT,1200,'RUN_WRITE_LIMIT',1,10000),
     profileWriteLimit:integer(env.PROFILE_WRITE_LIMIT,30,'PROFILE_WRITE_LIMIT',1,10000),
+    kudosWriteLimit:integer(env.KUDOS_WRITE_LIMIT,120,'KUDOS_WRITE_LIMIT',1,10000),
+    commentWriteLimit:integer(env.COMMENT_WRITE_LIMIT,30,'COMMENT_WRITE_LIMIT',1,10000),
+    reportWriteLimit:integer(env.REPORT_WRITE_LIMIT,10,'REPORT_WRITE_LIMIT',1,1000),
+    challengeWriteLimit:integer(env.CHALLENGE_WRITE_LIMIT,30,'CHALLENGE_WRITE_LIMIT',1,10000),
+    gearWriteLimit:integer(env.GEAR_WRITE_LIMIT,60,'GEAR_WRITE_LIMIT',1,10000),
+    goalWriteLimit:integer(env.GOAL_WRITE_LIMIT,30,'GOAL_WRITE_LIMIT',1,10000),
     exportRequestLimit:integer(env.EXPORT_REQUEST_LIMIT,3,'EXPORT_REQUEST_LIMIT',1,1000),
+    featureReadLimit:integer(env.FEATURE_READ_LIMIT,300,'FEATURE_READ_LIMIT',1,100000),
+    routePlanLimit:integer(env.ROUTE_PLAN_LIMIT,60,'ROUTE_PLAN_LIMIT',1,10000),
+    fcm: readFcm(env),
     host,
     trustProxy: Number(trustProxyRaw),
     shutdownTimeoutMs: integer(env.SHUTDOWN_TIMEOUT_MS, 10000, 'SHUTDOWN_TIMEOUT_MS', 1000, 120000),
@@ -97,4 +129,4 @@ function readConfig(env = process.env) {
   };
 }
 
-module.exports = { readConfig };
+module.exports = { readConfig, readFcm };
