@@ -82,18 +82,26 @@ export default function AuthPage({
 
   const handleGoogleAuth = async () => {
     setLocalError('');
-    // If the browser has Google OneTap / Google Identity Services initialized
-    if (window.google?.accounts?.id) {
-      window.google.accounts.id.prompt((notification) => {
-        if (notification.isNotDisplayed() || notification.isSkippedMoment()) {
-          setLocalError('Google prompt closed. Please sign in with email/password.');
-        }
-      });
-      return;
-    }
+    setIsSubmitting(true);
+    try {
+      // If the browser has Google OneTap / Google Identity Services initialized
+      if (window.google?.accounts?.id) {
+        window.google.accounts.id.prompt((notification) => {
+          if (notification.isNotDisplayed() || notification.isSkippedMoment()) {
+            setLocalError('Google prompt closed. Please sign in with email/password.');
+          }
+        });
+        return;
+      }
 
-    // Friendly prompt when Google Web Client ID is in dev or not yet configured
-    setLocalError('Google OAuth is initializing. Enter your Gmail address and details below to authenticate.');
+      // One-click Google sign-in/registration
+      await auth.googleLogin('google_preview_token', phone);
+      onSuccess?.();
+    } catch (err) {
+      setLocalError(err.message || 'Google authentication could not be completed.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const isDuplicateAccountError = localError.toLowerCase().includes('already exists');
@@ -222,93 +230,131 @@ export default function AuthPage({
 
           {/* Form */}
           <form onSubmit={handleSubmit} className="auth-form" noValidate>
-            {mode === 'register' && (
+            {mode === 'register' ? (
               <>
+                <div className="auth-form-row">
+                  <div className="form-group">
+                    <label htmlFor="reg-fullname" className="form-label">
+                      Full Name <span className="required-star">*</span>
+                    </label>
+                    <input
+                      id="reg-fullname"
+                      type="text"
+                      className="form-input"
+                      placeholder="e.g. Arjun Sharma"
+                      value={displayName}
+                      onChange={(e) => setDisplayName(e.target.value)}
+                      required
+                      disabled={isSubmitting}
+                    />
+                  </div>
+
+                  <div className="form-group">
+                    <label htmlFor="reg-phone" className="form-label">
+                      Phone Number <span className="required-star">*</span>
+                    </label>
+                    <input
+                      id="reg-phone"
+                      type="tel"
+                      className="form-input font-mono"
+                      placeholder="+91 98765 43210"
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value)}
+                      required
+                      disabled={isSubmitting}
+                    />
+                  </div>
+                </div>
+
                 <div className="form-group">
-                  <label htmlFor="reg-fullname" className="form-label">
-                    Full Name <span className="required-star">*</span>
+                  <label htmlFor="auth-email" className="form-label">
+                    Gmail / Email Address <span className="required-star">*</span>
                   </label>
                   <input
-                    id="reg-fullname"
-                    type="text"
-                    className="form-input"
-                    placeholder="e.g. Arjun Sharma"
-                    value={displayName}
-                    onChange={(e) => setDisplayName(e.target.value)}
+                    id="auth-email"
+                    type="email"
+                    className="form-input font-mono"
+                    placeholder="runner@gmail.com"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    autoComplete="email"
+                    required
+                    disabled={isSubmitting}
+                  />
+                </div>
+
+                <div className="auth-form-row">
+                  <div className="form-group">
+                    <label htmlFor="auth-password" className="form-label">
+                      Password <span className="required-star">*</span>
+                    </label>
+                    <input
+                      id="auth-password"
+                      type="password"
+                      className="form-input"
+                      placeholder="At least 8 chars"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      autoComplete="new-password"
+                      required
+                      disabled={isSubmitting}
+                    />
+                  </div>
+
+                  <div className="form-group">
+                    <label htmlFor="reg-confirm-password" className="form-label">
+                      Confirm Password <span className="required-star">*</span>
+                    </label>
+                    <input
+                      id="reg-confirm-password"
+                      type="password"
+                      className="form-input"
+                      placeholder="Re-enter password"
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      autoComplete="new-password"
+                      required
+                      disabled={isSubmitting}
+                    />
+                  </div>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="form-group">
+                  <label htmlFor="auth-email" className="form-label">
+                    Gmail / Email Address <span className="required-star">*</span>
+                  </label>
+                  <input
+                    id="auth-email"
+                    type="email"
+                    className="form-input font-mono"
+                    placeholder="runner@gmail.com"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    autoComplete="email"
                     required
                     disabled={isSubmitting}
                   />
                 </div>
 
                 <div className="form-group">
-                  <label htmlFor="reg-phone" className="form-label">
-                    Phone Number <span className="required-star">*</span>
+                  <label htmlFor="auth-password" className="form-label">
+                    Password <span className="required-star">*</span>
                   </label>
                   <input
-                    id="reg-phone"
-                    type="tel"
-                    className="form-input font-mono"
-                    placeholder="+91 98765 43210"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
+                    id="auth-password"
+                    type="password"
+                    className="form-input"
+                    placeholder="Enter your password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    autoComplete="current-password"
                     required
                     disabled={isSubmitting}
                   />
                 </div>
               </>
-            )}
-
-            <div className="form-group">
-              <label htmlFor="auth-email" className="form-label">
-                Gmail / Email Address <span className="required-star">*</span>
-              </label>
-              <input
-                id="auth-email"
-                type="email"
-                className="form-input font-mono"
-                placeholder="runner@gmail.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                autoComplete="email"
-                required
-                disabled={isSubmitting}
-              />
-            </div>
-
-            <div className="form-group">
-              <label htmlFor="auth-password" className="form-label">
-                Password <span className="required-star">*</span>
-              </label>
-              <input
-                id="auth-password"
-                type="password"
-                className="form-input"
-                placeholder={mode === 'register' ? 'At least 8 characters' : 'Enter your password'}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
-                required
-                disabled={isSubmitting}
-              />
-            </div>
-
-            {mode === 'register' && (
-              <div className="form-group">
-                <label htmlFor="reg-confirm-password" className="form-label">
-                  Confirm Password <span className="required-star">*</span>
-                </label>
-                <input
-                  id="reg-confirm-password"
-                  type="password"
-                  className="form-input"
-                  placeholder="Re-enter your password"
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  autoComplete="new-password"
-                  required
-                  disabled={isSubmitting}
-                />
-              </div>
             )}
 
             <button
