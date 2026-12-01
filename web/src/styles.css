@@ -435,7 +435,7 @@ h1 > span:last-child {
   color: var(--color-muted);
   font-size: 15px;
 }
-.how-list, .roadmap-list, .faq-list {
+.how-list, .faq-list {
   grid-column: 7 / -1;
 }
 .how-list li {
@@ -470,44 +470,6 @@ h1 > span:last-child {
 .how-list p {
   margin-top: 12px;
   font-size: 18px;
-}
-.roadmap-band {
-  background: var(--color-paper-2);
-  border-block: 1px solid var(--color-line);
-}
-.early-note {
-  border-left: 2px solid var(--color-pine);
-  padding-left: 16px;
-  font-size: 17px !important;
-}
-.roadmap-list li {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 16px;
-  min-height: 79px;
-  padding-block: 18px;
-  border-top: 1px solid var(--color-line);
-}
-.roadmap-list li:last-child {
-  border-bottom: 1px solid var(--color-line);
-}
-.roadmap-list li > span:first-child {
-  font: 800 32px/.95 var(--font-heading);
-  text-transform: uppercase;
-}
-.development-label {
-  background: var(--tactical-surface-container-high);
-  border: 1px solid var(--tactical-border);
-  padding: 3px 6px;
-  border-radius: var(--radius-micro);
-  color: var(--tactical-secondary);
-  font-size: 11px;
-  font-family: var(--font-mono);
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  white-space: nowrap;
 }
 .install-band {
   border-bottom: 1px solid var(--install-band-border);
@@ -602,6 +564,7 @@ h1 > span:last-child {
   flex-direction: column;
   align-items: flex-start;
   border: 1px solid var(--tactical-border);
+  overflow: hidden;
 }
 .phone-screen .eyebrow {
   color: var(--tactical-recon);
@@ -609,7 +572,8 @@ h1 > span:last-child {
   font-family: var(--font-mono);
 }
 .phone-screen h3 {
-  font-size: 48px;
+  font-size: 32px;
+  max-width: 100%;
   margin-top: 26px;
   color: var(--tactical-readout);
 }
@@ -973,7 +937,7 @@ h1 > span:last-child {
   .section-intro {
     grid-column: 1 / 6;
   }
-  .how-list, .roadmap-list, .faq-list {
+  .how-list, .faq-list {
     grid-column: 7 / -1;
   }
   .how-list li {
@@ -993,11 +957,6 @@ h1 > span:last-child {
   .how-list p, .section-intro > p:not(.eyebrow) {
     font-size: 17px;
   }
-  .roadmap-list li {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 8px;
-  }
   .install-phone {
     grid-column: 9 / -1;
   }
@@ -1010,7 +969,7 @@ h1 > span:last-child {
     height: 360px;
   }
   .phone-screen h3 {
-    font-size: 42px;
+    font-size: 28px;
   }
   .phone-status {
     font-size: 10px;
@@ -1041,8 +1000,8 @@ h1 > span:last-child {
     display: block;
   }
   .topbar-inner {
-    min-height: 72px;
-    gap: 10px;
+    min-height: 56px;
+    gap: 8px;
   }
   .logo {
     gap: 3px;
@@ -1126,7 +1085,7 @@ h1 > span:last-child {
     margin-top: 20px;
     font-size: 16px;
   }
-  .how-list, .roadmap-list, .faq-list {
+  .how-list, .faq-list {
     margin-top: 32px;
   }
   .how-list li {
@@ -1146,18 +1105,6 @@ h1 > span:last-child {
   }
   .how-list p {
     font-size: 16px;
-  }
-  .roadmap-list li {
-    flex-direction: row;
-    align-items: center;
-    gap: 12px;
-    min-height: 72px;
-  }
-  .roadmap-list li > span:first-child {
-    font-size: 25px;
-  }
-  .development-label {
-    font-size: 12px;
   }
   .install-intro {
     margin-bottom: 32px;
@@ -1195,7 +1142,7 @@ h1 > span:last-child {
     padding: 24px 18px;
   }
   .phone-screen h3 {
-    font-size: 48px;
+    font-size: 27px;
   }
   .phone-bottom {
     font-size: 8px;
@@ -1311,9 +1258,7 @@ details[open] > summary .faq-indicator::after { display: none; }
 .mobile-download[data-visible="true"] { opacity: 1; transform: translateY(0); pointer-events: auto; }
 .landing-page.has-sticky { padding-bottom: calc(80px + env(safe-area-inset-bottom)); }
 .territory-map .rival-takeover { transition: opacity 250ms; }
-.roadmap-list li { border-left: 1px solid var(--color-line); padding-left: 16px; transition: border-left-color 150ms; }
 .noscript-message { margin: 40px 20px; }
-@media (hover: hover) { .roadmap-list li:hover { border-left-color: var(--color-pine); } }
 @media (max-width: 639px) {
   .download-compact { width: 114px; }
   .copyright { display: block; min-height: auto; }
@@ -1588,6 +1533,7 @@ html[data-theme="light"] .hero-headline-defend .brush-highlight {
   font-family: var(--font-heading);
   font-size: 13px;
   font-weight: 700;
+  text-decoration: none;
   cursor: pointer;
   transition: all 160ms ease;
 }
@@ -1595,6 +1541,7 @@ html[data-theme="light"] .hero-headline-defend .brush-highlight {
 .hero-btn-secondary:hover {
   border-color: var(--accent-lime);
   color: var(--accent-lime);
+  text-decoration: none;
 }
 
 /* Right Column (~52% Visual Stage) */
@@ -2838,7 +2785,7 @@ html[data-theme="light"] .map-floating-legend {
   .hero-feature-card:nth-child(2)::after {
     display: none;
   }
-  .section-intro, .how-list, .roadmap-list, .faq-list {
+  .section-intro, .how-list, .faq-list {
     grid-column: 1 / -1;
   }
   .section-intro {
@@ -2890,6 +2837,57 @@ html[data-theme="light"] .map-floating-legend {
     margin-top: 12px;
     width: 100%;
     max-width: 240px;
+  }
+}
+@media (max-width: 639px) {
+  .topbar .container {
+    width: calc(100% - 20px);
+  }
+  .topbar-inner {
+    min-height: 52px;
+    gap: 6px;
+  }
+  .brand-link {
+    gap: 5px;
+    min-width: 0;
+  }
+  .brand-logo-mark svg {
+    width: 20px;
+    height: 20px;
+  }
+  .brand-title {
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  .brand-tagline {
+    display: none;
+  }
+  .topbar-actions {
+    gap: 4px;
+  }
+  .theme-toggle {
+    padding: 1px;
+    min-height: 24px;
+  }
+  .toggle-icon {
+    width: 19px;
+    height: 19px;
+  }
+  .btn-nav-login,
+  .btn-nav-get-started {
+    height: 28px;
+    padding: 0 8px;
+    font-size: 11px;
+  }
+}
+@media (max-width: 359px) {
+  .brand-title {
+    font-size: 11px;
+  }
+  .btn-nav-login,
+  .btn-nav-get-started {
+    padding: 0 6px;
+    font-size: 10px;
   }
 }
 
