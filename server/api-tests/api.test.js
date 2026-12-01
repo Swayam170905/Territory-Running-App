@@ -161,6 +161,8 @@ require('./stats-cases')({prisma,config});
 require('./notification-cases')({prisma,config});
 require('./push-cases')({prisma,config});
 require('./wider-cases')({prisma,config});
+require('./session-cookie-cases')({prisma,config});
+require('./pagination-cases')({prisma,config});
 
 test('release registration copies exact bytes, hashes them and idempotently upserts without deactivating older releases', async () => {
   const source = path.join(directory, 'test-source.apk');

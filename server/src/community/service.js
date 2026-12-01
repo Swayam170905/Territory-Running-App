@@ -1,21 +1,23 @@
 'use strict';
+const {HTTP_STATUS}=require('../http/status');
 const {buildRoutePreview}=require('../runs/preview');
 const crypto=require('node:crypto');
 const {Prisma}=require('@prisma/client');
-const {currentAccount,publicError}=require('../profile/common');
+const {currentAccount,publicError,TX_TIMEOUT_MS}=require('../profile/common');
 const {canView,leaderboardIdentity}=require('../profile/privacy');
 const {notify}=require('../notifications/service');
 
 const MAX_TEAM_MEMBERS=50,MAX_FOLLOWING=500,MAX_PAGE=50;
+const MS_PER_DAY=86400000,INVITE_CODE_LENGTH=10;
 const CODE_ALPHABET='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const fail=(status,code,message)=>{throw publicError(status,code,message);};
-const newInviteCode=()=>Array.from(crypto.randomBytes(10),b=>CODE_ALPHABET[b%CODE_ALPHABET.length]).join('');
+const newInviteCode=()=>Array.from(crypto.randomBytes(INVITE_CODE_LENGTH),b=>CODE_ALPHABET[b%CODE_ALPHABET.length]).join('');
 const encode=obj=>Buffer.from(JSON.stringify(obj)).toString('base64url');
 function decode(cursor){
   if(!cursor)return null;
   try{const raw=JSON.parse(Buffer.from(cursor,'base64url').toString('utf8'));
     if(typeof raw.t!=='string'||!/^[0-9a-f-]{36}$/.test(raw.id)||Number.isNaN(Date.parse(raw.t)))throw Error('bad');return raw;}
-  catch{return fail(400,'INVALID_CURSOR','Refresh and try again.');}
+  catch{return fail(HTTP_STATUS.BAD_REQUEST,'INVALID_CURSOR','Refresh and try again.');}
 }
 const targetOf=row=>({id:row.id,displayName:row.display_name,deletionAt:row.deletion_at,suspendedAt:row.suspended_at,
   privacy:{profileVisibility:row.profile_visibility||'PRIVATE',appearOnLeaderboards:row.appear_on_leaderboards===true}});
@@ -36,9 +38,14 @@ async function isBlocked(tx,a,b){
   return Boolean(await tx.userBlock.findFirst({where:{OR:[{blockerId:a,blockedId:b},{blockerId:b,blockedId:a}]},select:{blockerId:true}}));
 }
 
+/**
+ * Leaderboards, feed, search, follows and teams. Privacy and blocks are applied in SQL; hidden users are omitted or anonymised.
+ * @param {{prisma:object,clock?:()=>Date,hooks?:object}} deps Dependencies.
+ * @returns {object} Service.
+ */
 function createCommunityService({prisma,clock=()=>new Date(),hooks={}}){
   const hook=(name,...args)=>hooks[name]?.(...args);
-  const read=(req,task)=>prisma.$transaction(async tx=>task(tx,await currentAccount(tx,req)),{timeout:20000});
+  const read=(actor,task)=>prisma.$transaction(async tx=>task(tx,await currentAccount(tx,actor)),{timeout:TX_TIMEOUT_MS});
   const lockTeam=(tx,teamId)=>tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${'team:'+teamId},0))`;
   const lockFollows=(tx,userId)=>tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${'follows:'+userId},0))`;
 
@@ -52,7 +59,7 @@ function createCommunityService({prisma,clock=()=>new Date(),hooks={}}){
     return tx.season.findFirst({where:{status:'ACTIVE',startsAt:{lte:now},endsAt:{gt:now}},orderBy:{startsAt:'desc'}});
   }
   const seasonDto=(s,now)=>s&&{id:s.id,name:s.name,startsAt:s.startsAt,endsAt:s.endsAt,status:s.status,
-    daysLeft:Math.max(0,Math.ceil((+s.endsAt-+now)/86400000))};
+    daysLeft:Math.max(0,Math.ceil((+s.endsAt-+now)/MS_PER_DAY))};
   const periodStart=(period,now,season)=>{
     if(period==='week'){const d=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate()));d.setUTCDate(d.getUTCDate()-((d.getUTCDay()+6)%7));return d;}
     if(period==='month')return new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),1));
@@ -93,14 +100,14 @@ function createCommunityService({prisma,clock=()=>new Date(),hooks={}}){
     return row?.appearOnLeaderboards===true;
   }
 
-  const leaderboard=(req,q)=>read(req,async(tx,user)=>{
+  const leaderboard=(actor,q)=>read(actor,async(tx,user)=>{
     const now=clock(),season=await activeSeason(tx);
     const period=q.metric==='hexes'?'all':q.period;
     const since=periodStart(period,now,season);
     let teamId=null;
     if(q.scope==='team'){
       const m=await tx.teamMember.findUnique({where:{userId:user.id},select:{teamId:true}});
-      if(!m)fail(404,'NO_TEAM','You are not in a team.');
+      if(!m)fail(HTTP_STATUS.NOT_FOUND,'NO_TEAM','You are not in a team.');
       teamId=m.teamId;
     }
     const empty={entries:[],total:0,me:null};
@@ -109,7 +116,7 @@ function createCommunityService({prisma,clock=()=>new Date(),hooks={}}){
       optedIn:await viewerOptedIn(tx,user),limit:q.limit,offset:q.offset};
   });
 
-  const teamBoard=req=>read(req,async(tx,user)=>{
+  const teamBoard=actor=>read(actor,async(tx,user)=>{
     // Teams ranked by hexes currently held by members who chose to appear on leaderboards.
     const rows=await tx.$queryRaw`
       SELECT t.id::text AS id, t.name, t.color_hex, count(h.h3_index)::int AS hexes, count(DISTINCT tm.user_id)::int AS members
@@ -125,9 +132,9 @@ function createCommunityService({prisma,clock=()=>new Date(),hooks={}}){
   // Team territory: cells a team's CURRENT members hold now that they claimed during the active season.
   // Derived from hex_ownership joined to team_members at read time, so a runner who leaves takes their
   // cells' credit with them immediately. Only members who appear on leaderboards count (as teamBoard).
-  const teamTerritory=req=>read(req,async(tx,user)=>{
+  const teamTerritory=actor=>read(actor,async(tx,user)=>{
     const membership=await tx.teamMember.findUnique({where:{userId:user.id},select:{teamId:true,team:{select:{id:true,name:true,colorHex:true}}}});
-    if(!membership)fail(404,'NO_TEAM','You are not in a team.');
+    if(!membership)fail(HTTP_STATUS.NOT_FOUND,'NO_TEAM','You are not in a team.');
     const now=clock(),season=await activeSeason(tx),team=membership.team;
     const base={season:seasonDto(season,now),team:{id:team.id,name:team.name,colorHex:team.colorHex}};
     if(!season)return {...base,team:{...base.team,hexes:0,rank:null},members:[],board:[]};
@@ -165,7 +172,7 @@ function createCommunityService({prisma,clock=()=>new Date(),hooks={}}){
       board:board.filter(r=>r.hexes>0).map(r=>({rank:r.rank,id:r.id,name:r.name,colorHex:r.color_hex,hexes:r.hexes,members:r.members,isMine:r.id===team.id}))};
   });
 
-  const currentSeason=req=>read(req,async(tx,user)=>{
+  const currentSeason=actor=>read(actor,async(tx,user)=>{
     const now=clock(),season=await activeSeason(tx);
     const last=await tx.season.findFirst({where:{status:'ENDED'},orderBy:{endsAt:'desc'}});
     let results=[];
@@ -184,7 +191,7 @@ function createCommunityService({prisma,clock=()=>new Date(),hooks={}}){
   });
 
   // Follows. status ACCEPTED grants the follower view rights; PENDING (a request to a FOLLOWERS profile) grants nothing.
-  const search=(req,{q})=>read(req,async(tx,user)=>{
+  const search=(actor,{q})=>read(actor,async(tx,user)=>{
     const like=q.replace(/[\\%_]/g,m=>'\\'+m)+'%';
     const rows=await tx.$queryRaw`
       SELECT u.id::text AS id, u.display_name, u.avatar_id, u.avatar_color,
@@ -196,21 +203,21 @@ function createCommunityService({prisma,clock=()=>new Date(),hooks={}}){
     return {users:rows.map(r=>({id:r.id,displayName:r.display_name,avatarId:r.avatar_id,avatarColor:r.avatar_color,following:r.follow_status==='ACCEPTED',requested:r.follow_status==='PENDING'}))};
   });
   async function target(tx,user,id){
-    if(id===user.id)fail(400,'INVALID_TARGET','You cannot follow yourself.');
+    if(id===user.id)fail(HTTP_STATUS.BAD_REQUEST,'INVALID_TARGET','You cannot follow yourself.');
     const row=await tx.user.findUnique({where:{id},select:{id:true,deletionAt:true,suspendedAt:true,privacy:{select:{profileVisibility:true}}}});
     // Private accounts are not discoverable, so they cannot be followed. A block in either direction looks like a missing account.
-    if(!row||row.deletionAt||row.suspendedAt||(row.privacy?.profileVisibility||'PRIVATE')==='PRIVATE'||await isBlocked(tx,user.id,id))fail(404,'NOT_FOUND','This runner was not found.');
+    if(!row||row.deletionAt||row.suspendedAt||(row.privacy?.profileVisibility||'PRIVATE')==='PRIVATE'||await isBlocked(tx,user.id,id))fail(HTTP_STATUS.NOT_FOUND,'NOT_FOUND','This runner was not found.');
     return row;
   }
   const followState=status=>({following:status==='ACCEPTED',requested:status==='PENDING',status:status||null});
-  const follow=(req,id)=>read(req,async(tx,user)=>{
+  const follow=(actor,id)=>read(actor,async(tx,user)=>{
     const row=await target(tx,user,id);
     await lockFollows(tx,user.id);
     // Re-check inside the lock: a block committed while we waited must win.
-    if(await isBlocked(tx,user.id,id))fail(404,'NOT_FOUND','This runner was not found.');
+    if(await isBlocked(tx,user.id,id))fail(HTTP_STATUS.NOT_FOUND,'NOT_FOUND','This runner was not found.');
     const existing=await tx.follow.findUnique({where:{followerId_followeeId:{followerId:user.id,followeeId:id}}});
     if(existing)return followState(existing.status);
-    if(await tx.follow.count({where:{followerId:user.id}})>=MAX_FOLLOWING)fail(409,'FOLLOW_LIMIT','You follow the maximum number of runners.');
+    if(await tx.follow.count({where:{followerId:user.id}})>=MAX_FOLLOWING)fail(HTTP_STATUS.CONFLICT,'FOLLOW_LIMIT','You follow the maximum number of runners.');
     // FOLLOWERS profiles approve each request; PUBLIC profiles accept immediately (today's behaviour).
     const status=row.privacy.profileVisibility==='FOLLOWERS'?'PENDING':'ACCEPTED';
     await tx.follow.create({data:{followerId:user.id,followeeId:id,status}});
@@ -219,11 +226,11 @@ function createCommunityService({prisma,clock=()=>new Date(),hooks={}}){
     return followState(status);
   });
   // Also cancels a pending request.
-  const unfollow=(req,id)=>read(req,async(tx,user)=>{
+  const unfollow=(actor,id)=>read(actor,async(tx,user)=>{
     await tx.follow.deleteMany({where:{followerId:user.id,followeeId:id}});
     return {following:false,requested:false,status:null};
   });
-  const relations=(kind)=>(req,q)=>read(req,async(tx,user)=>{
+  const relations=(kind)=>(actor,q)=>read(actor,async(tx,user)=>{
     const cur=decode(q.cursor),mineCol=kind==='followers'?Prisma.sql`f.followee_id`:Prisma.sql`f.follower_id`,otherCol=kind==='followers'?Prisma.sql`f.follower_id`:Prisma.sql`f.followee_id`;
     const rows=await tx.$queryRaw`
       SELECT u.id::text AS id, u.display_name, u.avatar_id, u.avatar_color, u.deletion_at, u.suspended_at, p.profile_visibility, f.created_at AS at,
@@ -239,7 +246,7 @@ function createCommunityService({prisma,clock=()=>new Date(),hooks={}}){
       nextCursor:rows.length>q.limit?encode({t:last.at.toISOString(),id:last.id}):null};
   });
   // Incoming requests to follow me (only meaningful when my profile is FOLLOWERS, but any leftover PENDING row is listed so it can be cleared).
-  const requests=(req,q)=>read(req,async(tx,user)=>{
+  const requests=(actor,q)=>read(actor,async(tx,user)=>{
     const cur=decode(q.cursor);
     const rows=await tx.$queryRaw`
       SELECT u.id::text AS id, u.display_name, u.avatar_id, u.avatar_color, u.deletion_at, u.suspended_at, p.profile_visibility, f.created_at AS at,
@@ -258,10 +265,10 @@ function createCommunityService({prisma,clock=()=>new Date(),hooks={}}){
   async function pendingRequest(tx,user,id,optional=false){
     await lockFollows(tx,id);
     const row=await tx.follow.findUnique({where:{followerId_followeeId:{followerId:id,followeeId:user.id}},select:{status:true,follower:{select:{deletionAt:true,suspendedAt:true}}}});
-    if(!row||row.follower.deletionAt||row.follower.suspendedAt||await isBlocked(tx,user.id,id)){if(optional)return null;fail(404,'NOT_FOUND','This request was not found.');}
+    if(!row||row.follower.deletionAt||row.follower.suspendedAt||await isBlocked(tx,user.id,id)){if(optional)return null;fail(HTTP_STATUS.NOT_FOUND,'NOT_FOUND','This request was not found.');}
     return row;
   }
-  const acceptRequest=(req,id)=>read(req,async(tx,user)=>{
+  const acceptRequest=(actor,id)=>read(actor,async(tx,user)=>{
     const row=await pendingRequest(tx,user,id);
     if(row.status==='PENDING'){
       await tx.follow.update({where:{followerId_followeeId:{followerId:id,followeeId:user.id}},data:{status:'ACCEPTED'}});
@@ -269,17 +276,17 @@ function createCommunityService({prisma,clock=()=>new Date(),hooks={}}){
     }
     return {status:'ACCEPTED'};
   });
-  const declineRequest=(req,id)=>read(req,async(tx,user)=>{
+  const declineRequest=(actor,id)=>read(actor,async(tx,user)=>{
     // Idempotent: a request that is already gone (declined, withdrawn, blocked) answers the same; an accepted follower is never removed here.
     const row=await pendingRequest(tx,user,id,true);
     if(!row)return {status:'DECLINED'};
-    if(row.status!=='PENDING')fail(404,'NOT_FOUND','This request was not found.');
+    if(row.status!=='PENDING')fail(HTTP_STATUS.NOT_FOUND,'NOT_FOUND','This request was not found.');
     // The row is deleted (not kept as DECLINED): the requester is never told, and may ask again later.
     await tx.follow.delete({where:{followerId_followeeId:{followerId:id,followeeId:user.id}}});
     return {status:'DECLINED'};
   });
 
-  const feed=(req,q)=>read(req,async(tx,user)=>{
+  const feed=(actor,q)=>read(actor,async(tx,user)=>{
     const cur=decode(q.cursor);
     const rows=await tx.$queryRaw`
       SELECT r.id::text AS run_id, r.started_at, r.distance_m, r.duration_s, r.title, r.perceived_effort,
@@ -304,66 +311,66 @@ function createCommunityService({prisma,clock=()=>new Date(),hooks={}}){
   // Teams
   const teamDto=(team,role,count,showCode)=>({id:team.id,name:team.name,colorHex:team.colorHex,role,memberCount:count,maxMembers:MAX_TEAM_MEMBERS,
     createdAt:team.createdAt,...(showCode?{inviteCode:team.inviteCode}:{})});
-  const myTeam=req=>read(req,async(tx,user)=>{
+  const myTeam=actor=>read(actor,async(tx,user)=>{
     const m=await tx.teamMember.findUnique({where:{userId:user.id},include:{team:true}});
     if(!m)return {team:null};
     return {team:teamDto(m.team,m.role,await tx.teamMember.count({where:{teamId:m.teamId}}),true)};
   });
-  const createTeam=(req,input)=>prisma.$transaction(async tx=>{
-    const user=await currentAccount(tx,req);
+  const createTeam=(actor,input)=>prisma.$transaction(async tx=>{
+    const user=await currentAccount(tx,actor);
     await lockFollows(tx,'team-create:'+user.id);
-    if(await tx.teamMember.findUnique({where:{userId:user.id}}))fail(409,'ALREADY_IN_TEAM','Leave your current team first.');
+    if(await tx.teamMember.findUnique({where:{userId:user.id}}))fail(HTTP_STATUS.CONFLICT,'ALREADY_IN_TEAM','Leave your current team first.');
     let team;
     try{team=await tx.team.create({data:{name:input.name,colorHex:input.colorHex,inviteCode:newInviteCode()}});}
-    catch(e){if(e.code==='P2002')fail(409,'TEAM_NAME_TAKEN','That team name is taken.');throw e;}
+    catch(e){if(e.code==='P2002')fail(HTTP_STATUS.CONFLICT,'TEAM_NAME_TAKEN','That team name is taken.');throw e;}
     await tx.teamMember.create({data:{userId:user.id,teamId:team.id,role:'CAPTAIN'}});
     return {team:teamDto(team,'CAPTAIN',1,true)};
-  },{timeout:20000});
-  const joinTeam=(req,{inviteCode})=>prisma.$transaction(async tx=>{
-    const user=await currentAccount(tx,req);
+  },{timeout:TX_TIMEOUT_MS});
+  const joinTeam=(actor,{inviteCode})=>prisma.$transaction(async tx=>{
+    const user=await currentAccount(tx,actor);
     const team=await tx.team.findUnique({where:{inviteCode}});
-    if(!team)fail(404,'INVALID_INVITE','That invite code was not found.');
+    if(!team)fail(HTTP_STATUS.NOT_FOUND,'INVALID_INVITE','That invite code was not found.');
     await lockTeam(tx,team.id);
-    if(!await tx.team.findUnique({where:{id:team.id},select:{id:true}}))fail(404,'INVALID_INVITE','That invite code was not found.');
-    if(await tx.teamMember.findUnique({where:{userId:user.id}}))fail(409,'ALREADY_IN_TEAM','Leave your current team first.');
+    if(!await tx.team.findUnique({where:{id:team.id},select:{id:true}}))fail(HTTP_STATUS.NOT_FOUND,'INVALID_INVITE','That invite code was not found.');
+    if(await tx.teamMember.findUnique({where:{userId:user.id}}))fail(HTTP_STATUS.CONFLICT,'ALREADY_IN_TEAM','Leave your current team first.');
     const count=await tx.teamMember.count({where:{teamId:team.id}});
-    if(count>=MAX_TEAM_MEMBERS)fail(409,'TEAM_FULL','This team is full.');
+    if(count>=MAX_TEAM_MEMBERS)fail(HTTP_STATUS.CONFLICT,'TEAM_FULL','This team is full.');
     try{await tx.teamMember.create({data:{userId:user.id,teamId:team.id,role:'MEMBER'}});}
-    catch(e){if(e.code==='P2002')fail(409,'ALREADY_IN_TEAM','Leave your current team first.');throw e;}
+    catch(e){if(e.code==='P2002')fail(HTTP_STATUS.CONFLICT,'ALREADY_IN_TEAM','Leave your current team first.');throw e;}
     const cap=await tx.teamMember.findFirst({where:{teamId:team.id,role:'CAPTAIN'},select:{userId:true}});
     if(cap&&cap.userId!==user.id)await notify(tx,cap.userId,{type:'TEAM',title:'New team member',body:`${await noticeName(tx,user)} joined ${team.name}.`,ref:{kind:'team',id:team.id}});
     return {team:teamDto(team,'MEMBER',count+1,true)};
-  },{timeout:20000});
-  const leaveTeam=req=>prisma.$transaction(async tx=>{
-    const user=await currentAccount(tx,req);
+  },{timeout:TX_TIMEOUT_MS});
+  const leaveTeam=actor=>prisma.$transaction(async tx=>{
+    const user=await currentAccount(tx,actor);
     const m0=await tx.teamMember.findUnique({where:{userId:user.id}});
-    if(!m0)fail(404,'NO_TEAM','You are not in a team.');
+    if(!m0)fail(HTTP_STATUS.NOT_FOUND,'NO_TEAM','You are not in a team.');
     await lockTeam(tx,m0.teamId);
     const m=await tx.teamMember.findUnique({where:{userId:user.id}});
-    if(!m)fail(404,'NO_TEAM','You are not in a team.');
+    if(!m)fail(HTTP_STATUS.NOT_FOUND,'NO_TEAM','You are not in a team.');
     await tx.teamMember.delete({where:{userId:user.id}});
     const next=await tx.teamMember.findFirst({where:{teamId:m.teamId},orderBy:[{joinedAt:'asc'},{userId:'asc'}]});
     if(!next)await tx.team.delete({where:{id:m.teamId}});
     else if(m.role==='CAPTAIN'){await tx.teamMember.update({where:{userId:next.userId},data:{role:'CAPTAIN'}});await notify(tx,next.userId,{type:'TEAM',title:'You are now team captain',body:`${await noticeName(tx,user)} left and you now lead the team.`,ref:{kind:'team',id:m.teamId}});}
     else{const cap=await tx.teamMember.findFirst({where:{teamId:m.teamId,role:'CAPTAIN'},select:{userId:true}});if(cap)await notify(tx,cap.userId,{type:'TEAM',title:'Team member left',body:`${await noticeName(tx,user)} left your team.`,ref:{kind:'team',id:m.teamId}});}
     return {left:true};
-  },{timeout:20000});
-  const removeMember=(req,id)=>prisma.$transaction(async tx=>{
-    const user=await currentAccount(tx,req);
+  },{timeout:TX_TIMEOUT_MS});
+  const removeMember=(actor,id)=>prisma.$transaction(async tx=>{
+    const user=await currentAccount(tx,actor);
     const me=await tx.teamMember.findUnique({where:{userId:user.id}});
-    if(!me||me.role!=='CAPTAIN')fail(403,'FORBIDDEN','Only the team captain can remove members.');
+    if(!me||me.role!=='CAPTAIN')fail(HTTP_STATUS.FORBIDDEN,'FORBIDDEN','Only the team captain can remove members.');
     await lockTeam(tx,me.teamId);
     const still=await tx.teamMember.findUnique({where:{userId:user.id}});
-    if(!still||still.teamId!==me.teamId||still.role!=='CAPTAIN')fail(403,'FORBIDDEN','Only the team captain can remove members.');
-    if(id===user.id)fail(400,'INVALID_TARGET','Use leave team instead.');
+    if(!still||still.teamId!==me.teamId||still.role!=='CAPTAIN')fail(HTTP_STATUS.FORBIDDEN,'FORBIDDEN','Only the team captain can remove members.');
+    if(id===user.id)fail(HTTP_STATUS.BAD_REQUEST,'INVALID_TARGET','Use leave team instead.');
     const r=await tx.teamMember.deleteMany({where:{userId:id,teamId:me.teamId}});
-    if(!r.count)fail(404,'NOT_FOUND','That member was not found.');
+    if(!r.count)fail(HTTP_STATUS.NOT_FOUND,'NOT_FOUND','That member was not found.');
     await notify(tx,id,{type:'TEAM',title:'Removed from team',body:'The team captain removed you from the team.'});
     return {removed:true};
-  },{timeout:20000});
-  const members=req=>read(req,async(tx,user)=>{
+  },{timeout:TX_TIMEOUT_MS});
+  const members=actor=>read(actor,async(tx,user)=>{
     const m=await tx.teamMember.findUnique({where:{userId:user.id}});
-    if(!m)fail(404,'NO_TEAM','You are not in a team.');
+    if(!m)fail(HTTP_STATUS.NOT_FOUND,'NO_TEAM','You are not in a team.');
     const rows=await tx.$queryRaw`
       SELECT u.id::text AS id, u.display_name, u.avatar_id, u.avatar_color, u.deletion_at, u.suspended_at, p.profile_visibility, tm.role, tm.joined_at,
         EXISTS(SELECT 1 FROM follows f WHERE f.follower_id=${user.id}::uuid AND f.followee_id=u.id AND f.status='ACCEPTED') AS is_follower_of,
@@ -376,9 +383,9 @@ function createCommunityService({prisma,clock=()=>new Date(),hooks={}}){
   });
   // Team activity: totals and feed are derived from runs/run_hexes at read time. A member the viewer may not see
   // (PRIVATE, or FOLLOWERS without a follow) is shown as "A runner" and never exposes id, avatar or route.
-  const teamActivity=(req,q)=>read(req,async(tx,user)=>{
+  const teamActivity=(actor,q)=>read(actor,async(tx,user)=>{
     const m=await tx.teamMember.findUnique({where:{userId:user.id}});
-    if(!m)fail(404,'NO_TEAM','You are not in a team.');
+    if(!m)fail(HTTP_STATUS.NOT_FOUND,'NO_TEAM','You are not in a team.');
     const cur=decode(q.cursor),since=periodStart('week',clock(),null);
     const [tot]=await tx.$queryRaw`
       SELECT COALESCE(sum(r.distance_m),0)::bigint AS distance_m, count(DISTINCT r.user_id)::int AS active,

@@ -1,13 +1,38 @@
 'use strict';
 const EARTH_M=6371008.8;
-const radians=n=>n*Math.PI/180;
+const DEGREES_PER_HALF_TURN=180;
+const radians=n=>n*Math.PI/DEGREES_PER_HALF_TURN;
+/** Speed checks use a 60-second sustained window unless game_settings overrides it. */
+const DEFAULT_SUSTAINED_WINDOW_MS=60000;
+/**
+ * Great-circle distance between two points.
+ * @param {{lat:number,lng:number}} a First point.
+ * @param {{lat:number,lng:number}} b Second point.
+ * @returns {number} Metres; clamped so rounding never yields NaN.
+ */
 function haversine(a,b){const lat=radians(b.lat-a.lat),lng=radians(b.lng-a.lng);const h=Math.sin(lat/2)**2+Math.cos(radians(a.lat))*Math.cos(radians(b.lat))*Math.sin(lng/2)**2;return 2*EARTH_M*Math.atan2(Math.sqrt(Math.min(1,h)),Math.sqrt(Math.max(0,1-h)));}
+/**
+ * Missing ranges in an ascending list of point sequence numbers (starting at 0).
+ * @param {number[]} sequences Sorted sequence numbers.
+ * @returns {{from:number,to:number}[]} Gaps; empty when contiguous.
+ */
 function sequenceGaps(sequences){let next=0;const gaps=[];for(const seq of sequences){if(seq>next)gaps.push({from:next,to:seq-1});next=seq+1;}return gaps;}
+/**
+ * Google encoded-polyline (1e-5 precision) of a point list.
+ * @param {{lat:number,lng:number}[]} points Points.
+ * @returns {string} Encoded polyline; empty string for no points.
+ */
 function encodePolyline(points){let result='',lat=0,lng=0;function encode(delta){let n=delta<0?~(delta<<1):delta<<1;let text='';while(n>=32){text+=String.fromCharCode((32|(n&31))+63);n>>>=5;}return text+String.fromCharCode(n+63);}for(const p of points){const a=Math.round(p.lat*1e5),b=Math.round(p.lng*1e5);result+=encode(a-lat)+encode(b-lng);lat=a;lng=b;}return result;}
 // Fastest sustained speed (m/s) over any window of at least windowMs inside one
 // continuous segment. samples: [{t,d,start}] with d the cumulative accepted distance.
 // The shortest window >= windowMs ending at each sample is used, and idle time
 // stays inside the window, so driving mixed with standing still is still caught.
+/**
+ * Fastest sustained speed over any window of at least windowMs inside one continuous segment; idle time stays inside the window.
+ * @param {{t:number,d:number,start:boolean}[]} samples Time (ms), cumulative accepted distance (m), segment-start flag.
+ * @param {number} windowMs Minimum window length.
+ * @returns {number} Peak speed in m/s; 0 when no window is long enough.
+ */
 function peakWindowSpeed(samples,windowMs){
   let peak=0,from=0;
   for(let i=0;i<samples.length;i++){
@@ -20,7 +45,16 @@ function peakWindowSpeed(samples,windowMs){
 }
 // Raw samples are never overwritten. Distance acceptance/trace simplification
 // happens only here on the server, within segments and bounded time gaps.
-function summarize(points,signals,startedAt,endedAt,{windowMs=60000}={}){
+/**
+ * Builds the run summary: accepted distance, moving time, segments, polylines, outliers and speed checks.
+ * @param {object[]} points Ordered raw points.
+ * @param {object[]} signals Pause/resume and other control signals.
+ * @param {Date} startedAt Run start.
+ * @param {Date} endedAt Run end.
+ * @param {{windowMs?:number}} [options] Sustained-speed window (default 60 s).
+ * @returns {object} Summary; zero distance for runs without trusted fixes.
+ */
+function summarize(points,signals,startedAt,endedAt,{windowMs=DEFAULT_SUSTAINED_WINDOW_MS}={}){
   const metadata=signals.pointMeta||{},segments=signals.segments||[];
   const trace=[],gaps=[],outliers=[],samples=[];let anchor=null,previous=null,distance=0,accepted=0;
   for(const p of points){

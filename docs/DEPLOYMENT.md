@@ -52,6 +52,7 @@ Optional variables and safe defaults (all validated at startup):
 | `SMTP_PORT` | `587` | STARTTLS; `465` uses implicit TLS |
 | `ALLOW_LOOPBACK_HOST` | unset | `true` to bind 127.0.0.1 behind a local proxy |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | none | seed script only, not read by the running API |
+| `SESSION_SECRET` | derived from `REFRESH_TOKEN_DERIVATION_SECRET` | signs browser session cookies and CSRF tokens; if set, 32+ bytes and different from the other secrets |
 
 The server refuses to start on weak or missing secrets, `http:` CORS origins, loopback `HOST`, or
 non-SMTP mail in production. Startup errors name the variable, never its value.
@@ -72,7 +73,7 @@ Login/register/reset are limited per account (10 per 15 min) and per client IP (
 in code). A campus or hostel network often puts hundreds of students behind one NAT address, so
 launch events can hit the IP limit and show "Too many requests" to many people at once. Mitigations:
 set `TRUST_PROXY` correctly (otherwise the limit is shared by everyone), ask students to stay signed
-in (refresh tokens avoid repeated logins), and raise `authIpRateLimitMax` in `server/src/config.js`
+in (refresh tokens avoid repeated logins), and raise `AUTH_LIMITS.PER_IP` in `server/src/config.js`
 if a venue needs it. The limiter is per process; with several instances the effective limit multiplies.
 
 ## 3. HTTPS
@@ -157,7 +158,7 @@ Behaviour to know: the server sends through `fcm.googleapis.com` (HTTP v1, OAuth
 
 ## 8. Operations
 - Logs are one JSON line per request (`level, time, requestId, method, route, status, durationMs`);
-  unexpected errors log only the error class and request id. No URLs, bodies, tokens or emails are
+  unexpected errors log only the error class, error code and request id (see docs/CODE_PRACTICES.md#logging). No URLs, bodies, tokens or emails are
   logged. Clients receive the request id in the `X-Request-Id` header for support.
 - Rate limits: API per IP (`API_RATE_LIMIT_*`), auth per IP and account, run writes per account
   (`RUN_WRITE_LIMIT`), profile writes (`PROFILE_WRITE_LIMIT`), exports (`EXPORT_REQUEST_LIMIT`).

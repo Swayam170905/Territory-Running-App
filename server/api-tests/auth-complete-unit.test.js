@@ -43,7 +43,7 @@ test('development outbox writes private messages and failure logs contain only f
     assert.equal((await fs.stat(full)).mode&0o777,0o600);assert.equal((await fs.stat(directory)).mode&0o777,0o700);
     const saved=JSON.parse(await fs.readFile(full,'utf8'));assert.ok(saved.text.includes('/verify?token='+raw));assert.ok(saved.text.includes('24 hours'));
     const logs=[],jobs=createMailJobs(line=>logs.push(line));jobs.enqueue(async()=>{throw Error(raw+' runner@example.test');});await jobs.drain();
-    assert.deepEqual(logs.map(JSON.parse),[{event:'mail_failure',reason:'delivery_failed'}]);
+    assert.deepEqual(logs.map(JSON.parse).map(({time,...rest})=>rest),[{level:'warn',event:'mail_failure',reason:'delivery_failed'}]);
   }finally{await fs.rm(directory,{recursive:true,force:true});}
 });
 

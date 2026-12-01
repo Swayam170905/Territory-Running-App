@@ -1,20 +1,31 @@
 'use strict';
 const express=require('express');
-const {rateLimit}=require('express-rate-limit');
 const {z}=require('zod');
 const {requireAuth}=require('../auth/middleware');
-const {createSeasonService}=require('./service');
+const {createSeasonService,DEFAULT_ARCHIVE_PAGE,MAX_ARCHIVE_PAGE}=require('./service');
+const {cursorField}=require('../http/pagination');
+const {asyncHandler}=require('../http/async-handler');
+const {validate}=require('../http/validate');
+const {perUserLimiter}=require('../http/rate-limit');
+const {noStore}=require('../http/middleware');
+const {actorFrom}=require('../http/actor');
+
 const idParams=z.strictObject({id:z.uuid().transform(v=>v.toLowerCase())});
 const empty=z.strictObject({});
+const archiveQuery=z.strictObject({limit:z.coerce.number().int().min(1).max(MAX_ARCHIVE_PAGE).default(DEFAULT_ARCHIVE_PAGE),cursor:cursorField});
+
+/**
+ * Season history routes (mounted at /api), read-only.
+ * @param {{prisma:object,config:object,clock:()=>Date}} deps Dependencies.
+ * @returns {{router:import('express').Router,service:object}} Router and service.
+ */
 function createSeasonRouter({prisma,config,clock}){
   const router=express.Router(),service=createSeasonService({prisma}),auth=requireAuth({prisma,config,clock});
-  const reads=rateLimit({windowMs:15*60000,limit:config.featureReadLimit,standardHeaders:'draft-8',legacyHeaders:false,keyGenerator:req=>`season:${req.authUser.id}`,
-    handler:(_req,res)=>res.status(429).json({error:{code:'RATE_LIMITED',message:'Too many requests. Please try again later.'}})});
-  const check=(schema,source)=>(req,res,next)=>{const r=schema.safeParse(req[source]??{});if(!r.success)return res.status(400).json({error:{code:'INVALID_INPUT',message:'Check the supplied details.'}});req[`${source}Input`]=r.data;next();};
-  const wrap=fn=>async(req,res,next)=>{try{await fn(req,res);}catch(e){next(e);}};
-  router.use('/me/seasons',(_req,res,next)=>{res.set('Cache-Control','no-store');next();});
-  router.get('/me/seasons',auth,reads,check(empty,'query'),wrap(async(req,res)=>res.json(await service.list(req))));
-  router.get('/me/seasons/:id/result',auth,reads,check(idParams,'params'),check(empty,'query'),wrap(async(req,res)=>res.json(await service.result(req,req.paramsInput.id))));
+  const reads=perUserLimiter('season',config.featureReadLimit);
+  router.use('/me/seasons',noStore);
+  router.get('/me/seasons',auth,reads,validate(archiveQuery,'query'),asyncHandler(async(req,res)=>res.json(await service.list(actorFrom(req),req.queryInput))));
+  router.get('/me/seasons/:id/result',auth,reads,validate(idParams,'params'),validate(empty,'query'),asyncHandler(async(req,res)=>res.json(await service.result(actorFrom(req),req.paramsInput.id))));
   return {router,service};
 }
-module.exports={createSeasonRouter};
+// Schemas are exported for the API documentation generator (scripts/api-docs.js).
+module.exports={createSeasonRouter,schemas:{archiveQuery,idParams,empty}};

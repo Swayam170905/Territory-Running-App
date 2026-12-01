@@ -7,11 +7,22 @@ const MIN_CLAIM_DISTANCE_M=100,JUMP_FLAG_COUNT=3,CHUNK=2000;
 // speed allowed over any sustained_window_s window (7.0 m/s = 2:23/km, above elite
 // sustained running). Any of these can be overridden with a game_settings row.
 const DEFAULTS={claim_cooldown_minutes:30,max_speed_mps:8.5,min_gps_accuracy_m:30,sustained_speed_mps:7,sustained_window_s:60};
+/**
+ * Game tunables (cooldown, speed caps, accuracy) with defaults overridden by game_settings rows.
+ * @param {object} tx Prisma client or transaction.
+ * @returns {Promise<object>} Settings keyed by snake_case name.
+ */
 async function loadSettings(tx){
   const rows=await tx.gameSetting.findMany({where:{key:{in:Object.keys(DEFAULTS)}}}),out={...DEFAULTS};
   for(const row of rows){const n=Number(row.value);if(Number.isFinite(n)&&n>=0)out[row.key]=n;}
   return out;
 }
+/**
+ * Decides whether a finished run is VALID or FLAGGED (speed, sustained speed, GPS jumps, too short).
+ * @param {{run:object,points:object[],summary:object}} input Run, points and summary.
+ * @param {object} settings From loadSettings.
+ * @returns {{status:string,reasons:string[]}} Verdict; FLAGGED runs claim nothing.
+ */
 function evaluateRun({run,points,summary},settings){
   const reasons=[];
   if(run.mockGps||points.some(p=>p.isMock===true))reasons.push({reason:'MOCK_LOCATION',details:'The device reported mock location data.'});
@@ -35,6 +46,12 @@ async function restrictedZones(tx,indices){
 // concurrent runs lock/insert in the same order (no deadlock). hex_ownership's
 // primary key keeps exactly one owner per cell; the WHERE clause refuses a
 // capture until cooldown_until has passed.
+/**
+ * Claims cells for a run in one statement: new cells are inserted, others change owner only after the cooldown; restricted zones are skipped.
+ * @param {object} tx Prisma transaction.
+ * @param {{runId:string,userId:string,cooldownMinutes:number,indices:bigint[]}} input Claim input.
+ * @returns {Promise<object>} Counts (claimed, captured, kept, cooling, restricted) and per-victim losses.
+ */
 async function claimBatch(tx,{runId,userId,cooldownMinutes,indices}){
   const outcomes=new Map(),holders=new Map();
   for(let i=0;i<indices.length;i+=CHUNK){
@@ -77,6 +94,12 @@ async function updateStats(tx,run){
 }
 // Runs inside the finish transaction (account-work lock already held).
 // Returns the final run status and writes run_flags/run_hexes/hex_ownership/user_stats.
+/**
+ * Validates a finished run and, if valid, claims its route cells and updates stats, streaks and notifications in the caller's transaction.
+ * @param {object} tx Prisma transaction.
+ * @param {{run:object,points:object[],summary:object,pointMeta?:object}} input Run data.
+ * @returns {Promise<object>} Verdict and claim result; runs under MIN_CLAIM_DISTANCE_M claim nothing.
+ */
 async function validateAndClaim(tx,{run,points,summary,pointMeta}){
   const settings=await loadSettings(tx),reasons=evaluateRun({run,points,summary},settings);
   if(reasons.length){

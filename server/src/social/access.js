@@ -7,6 +7,14 @@ const {canView}=require('../profile/privacy');
 //  - others need: owner active, run not hidden from the feed, no block in either direction,
 //    and the owner's profile PUBLIC, or FOLLOWERS with an ACCEPTED follow (PENDING grants nothing).
 // reporting=true lets someone who blocked the owner still report content (only the owner's block hides it).
+/**
+ * Loads a run the viewer may see and interact with (owner, or shared and not blocked either way).
+ * @param {object} tx Prisma transaction.
+ * @param {object} viewer Viewer.
+ * @param {string} runId Run id.
+ * @param {{reporting?:boolean}} [options] Reporting also allows runs whose owner hid them.
+ * @returns {Promise<object|null>} Run or null (callers answer 404).
+ */
 async function visibleRun(tx,viewer,runId,{reporting=false}={}){
   const row=await tx.run.findFirst({where:{id:runId,deletedAt:null,status:'VALID',endedAt:{not:null}},
     select:{id:true,userId:true,hiddenFromFeed:true,user:{select:{deletionAt:true,suspendedAt:true,privacy:{select:{profileVisibility:true}}}}}});
@@ -21,9 +29,22 @@ async function visibleRun(tx,viewer,runId,{reporting=false}={}){
   return canView(viewer,{id:row.userId,deletionAt:null,suspendedAt:null,privacy:{profileVisibility:visibility}},{isFollower})?row:null;
 }
 
+/**
+ * SQL fragment: true when viewer and the user in column col have blocked each other in either direction.
+ * @param {string} viewerId Viewer id.
+ * @param {import('@prisma/client').Prisma.Sql} col Column expression.
+ * @returns {import('@prisma/client').Prisma.Sql} Fragment.
+ */
 const blockedSql=(viewerId,col)=>Prisma.sql`EXISTS(SELECT 1 FROM user_blocks bl WHERE (bl.blocker_id=${viewerId}::uuid AND bl.blocked_id=${col}) OR (bl.blocker_id=${col} AND bl.blocked_id=${viewerId}::uuid))`;
 
 // Kudos and comment counters for several runs at once, as the viewer sees them (blocked runners excluded).
+/**
+ * Kudos and comment counts (and whether the viewer gave kudos) for many runs in two queries.
+ * @param {object} tx Prisma client.
+ * @param {string} viewerId Viewer id.
+ * @param {string[]} runIds Run ids.
+ * @returns {Promise<Map<string,object>>} Counts per run id.
+ */
 async function socialCounts(tx,viewerId,runIds){
   if(!runIds.length)return new Map();
   const ids=Prisma.join(runIds.map(i=>Prisma.sql`${i}::uuid`));

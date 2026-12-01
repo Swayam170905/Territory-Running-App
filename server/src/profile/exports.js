@@ -1,4 +1,5 @@
 'use strict';
+const {HTTP_STATUS}=require('../http/status');
 const fs=require('node:fs/promises');
 const path=require('node:path');
 const {randomBytes,createCipheriv,createDecipheriv}=require('node:crypto');
@@ -9,19 +10,48 @@ const {privacyDto}=require('./privacy');
 
 const dto=row=>({id:row.id,status:row.status,createdAt:row.createdAt,expiresAt:row.expiresAt});
 const {mileageOf}=require('../gear/service');
+const MS_PER_HOUR=3600000;
+/** Exports are downloadable for 24 hours. */
+const EXPORT_LIFETIME_MS=24*MS_PER_HOUR;
+const CLEANUP_INTERVAL_MS=MS_PER_HOUR;
+const EXPORT_TX_TIMEOUT_MS=30000;
+/** AES-256-GCM layout: 12-byte IV then 16-byte auth tag. */
+const GCM_IV_BYTES=12,GCM_TAG_BYTES=16,GCM_HEADER_BYTES=GCM_IV_BYTES+GCM_TAG_BYTES;
+const EXPORT_KEY_BYTES=32;
+const UUID_LENGTH=36;
+const PRIVATE_FILE_MODE=0o600,PRIVATE_DIR_MODE=0o700;
+const JSON_INDENT=2;
 const notificationTitles={HEX_LOST:'Territory changed',RUN_VALIDATED:'Run validated',RUN_FLAGGED:'Run flagged',BADGE_EARNED:'Badge earned',SEASON_ENDED:'Season ended',SYSTEM:'System notification',KUDOS:'Kudos',COMMENT:'Comment',FOLLOWER:'Follower',FOLLOW_REQUEST:'Follow request',TEAM:'Team',CHALLENGE:'Challenge',GOAL:'Goal'};
-const stringify=value=>JSON.stringify(value,(_key,item)=>typeof item==='bigint'?String(item):item,2);
+const stringify=value=>JSON.stringify(value,(_key,item)=>typeof item==='bigint'?String(item):item,JSON_INDENT);
+/**
+ * AES-256-GCM encrypts a JSON value. Layout: 12-byte IV | 16-byte tag | ciphertext.
+ * @param {unknown} value JSON-serialisable value (BigInt becomes string).
+ * @param {Buffer|Uint8Array} key 32-byte key.
+ * @returns {Buffer} Encrypted bytes.
+ */
 function encrypt(value,key) {
-  const iv=randomBytes(12),cipher=createCipheriv('aes-256-gcm',Buffer.from(key),iv);
+  const iv=randomBytes(GCM_IV_BYTES),cipher=createCipheriv('aes-256-gcm',Buffer.from(key),iv);
   const ciphertext=Buffer.concat([cipher.update(stringify(value),'utf8'),cipher.final()]);
   return Buffer.concat([iv,cipher.getAuthTag(),ciphertext]);
 }
+/**
+ * Reverses encrypt().
+ * @param {Buffer} buffer Encrypted bytes.
+ * @param {Buffer|Uint8Array} key 32-byte key.
+ * @returns {unknown} Parsed JSON. Throws when the tag does not verify.
+ */
 function decrypt(buffer,key) {
-  const cipher=createDecipheriv('aes-256-gcm',Buffer.from(key),buffer.subarray(0,12));
-  cipher.setAuthTag(buffer.subarray(12,28));
-  return JSON.parse(Buffer.concat([cipher.update(buffer.subarray(28)),cipher.final()]).toString('utf8'));
+  const cipher=createDecipheriv('aes-256-gcm',Buffer.from(key),buffer.subarray(0,GCM_IV_BYTES));
+  cipher.setAuthTag(buffer.subarray(GCM_IV_BYTES,GCM_HEADER_BYTES));
+  return JSON.parse(Buffer.concat([cipher.update(buffer.subarray(GCM_HEADER_BYTES)),cipher.final()]).toString('utf8'));
 }
 
+/**
+ * Collects the account's own data for export with explicit projections (no secrets, other people anonymised).
+ * @param {object} tx Prisma transaction.
+ * @param {string} userId User id.
+ * @returns {Promise<object>} Export document (formatVersion 1).
+ */
 async function ownData(tx,userId) {
   // Explicit projections exclude passwords, hashes, session tokens, export keys,
   // push tokens, team invite codes and other people's coordinates/identities.
@@ -73,9 +103,15 @@ async function ownData(tx,userId) {
     redactions:'Other runners are labelled Runner. Flag and notification free text is omitted because it can identify other people. Comments written by other runners are counted, not quoted. Team member lists, invite codes and authentication secrets are excluded.'};
 }
 
+/**
+ * Data export: request, background build, encrypted storage for 24 h, download, and cleanup.
+ * The only key lives in the database row, so deleting the row makes the file unreadable.
+ * @param {object} deps prisma, jobs, directory, clock, cleanupAdditional.
+ * @returns {{create:Function,get:Function,cleanup:Function,start:Function,removeFiles:Function,directory:string}} Service.
+ */
 function createExportService({prisma,jobs,directory=path.resolve(__dirname,'../../storage/exports'),clock=()=>new Date(),cleanupAdditional=async()=>{}}) {
   const file=id=>path.join(directory,`${id}.enc`);
-  async function prepare(){await fs.mkdir(directory,{recursive:true,mode:0o700});await fs.chmod(directory,0o700);}
+  async function prepare(){await fs.mkdir(directory,{recursive:true,mode:PRIVATE_DIR_MODE});await fs.chmod(directory,PRIVATE_DIR_MODE);}
   const unlink=async id=>fs.rm(file(id),{force:true});
   async function build(userId,id,signal) {
     await prepare();
@@ -90,44 +126,44 @@ function createExportService({prisma,jobs,directory=path.resolve(__dirname,'../.
         // Atomic publication is serialized with deletion. A crash can leave only
         // ciphertext; deleting metadata destroys its sole persisted key.
         const temp=path.join(directory,`${id}.tmp`);
-        try {await fs.writeFile(temp,encrypt(payload,row.encryptionKey),{mode:0o600,flag:'wx'});await fs.rename(temp,file(id));}
+        try {await fs.writeFile(temp,encrypt(payload,row.encryptionKey),{mode:PRIVATE_FILE_MODE,flag:'wx'});await fs.rename(temp,file(id));}
         finally {await fs.rm(temp,{force:true});}
         await tx.dataExport.update({where:{id},data:{status:'READY',completedAt:await databaseNow(tx)}});
-      },{timeout:30000});
+      },{timeout:EXPORT_TX_TIMEOUT_MS});
     } catch {
       await unlink(id);
       await prisma.dataExport.updateMany({where:{id,userId,status:'PENDING'},data:{status:'FAILED',completedAt:clock()}});
       throw Error('Export could not be prepared.');
     }
   }
-  async function create(req) {
+  async function create(actor) {
     const row=await prisma.$transaction(async tx=>{
-      await lockAccountWork(tx,req.authUser.id);const user=await currentAccount(tx,req);const now=await databaseNow(tx);
+      await lockAccountWork(tx,actor.authUser.id);const user=await currentAccount(tx,actor);const now=await databaseNow(tx);
       const expired=await tx.dataExport.findMany({where:{userId:user.id,expiresAt:{lte:now}},select:{id:true}});
       await tx.dataExport.deleteMany({where:{userId:user.id,expiresAt:{lte:now}}});
       for(const item of expired)await unlink(item.id);
       const existing=await tx.dataExport.findFirst({where:{userId:user.id,status:{in:['PENDING','READY']}}});
       if(existing)return existing;
-      return tx.dataExport.create({data:{userId:user.id,encryptionKey:randomBytes(32),createdAt:now,expiresAt:new Date(now.getTime()+24*3600000)}});
+      return tx.dataExport.create({data:{userId:user.id,encryptionKey:randomBytes(EXPORT_KEY_BYTES),createdAt:now,expiresAt:new Date(now.getTime()+EXPORT_LIFETIME_MS)}});
     });
-    if(row.status==='PENDING')jobs.enqueue(req.authUser.id,signal=>build(req.authUser.id,row.id,signal));
+    if(row.status==='PENDING')jobs.enqueue(actor.authUser.id,signal=>build(actor.authUser.id,row.id,signal));
     return {export:dto(row)};
   }
-  async function get(req,id) {
-    if(req.authDeleted)throw publicError(404,'NOT_FOUND','The requested export was not found.');
+  async function get(actor,id) {
+    if(actor.authDeleted)throw publicError(HTTP_STATUS.NOT_FOUND,'NOT_FOUND','The requested export was not found.');
     const result=await prisma.$transaction(async tx=>{
-      await lockAccountWork(tx,req.authUser.id);await currentAccount(tx,req);
-      const row=await tx.dataExport.findFirst({where:{id,userId:req.authUser.id,expiresAt:{gt:clock()}}});
-      if(!row)throw publicError(404,'NOT_FOUND','The requested export was not found or has expired.');
+      await lockAccountWork(tx,actor.authUser.id);await currentAccount(tx,actor);
+      const row=await tx.dataExport.findFirst({where:{id,userId:actor.authUser.id,expiresAt:{gt:clock()}}});
+      if(!row)throw publicError(HTTP_STATUS.NOT_FOUND,'NOT_FOUND','The requested export was not found or has expired.');
       if(row.status==='PENDING')return {pending:true,export:dto(row)};
-      if(row.status==='FAILED')throw publicError(409,'EXPORT_FAILED','The export could not be prepared. Request a new one.');
+      if(row.status==='FAILED')throw publicError(HTTP_STATUS.CONFLICT,'EXPORT_FAILED','The export could not be prepared. Request a new one.');
       try {return {data:decrypt(await fs.readFile(file(row.id)),row.encryptionKey)};}
       catch {
         await tx.dataExport.update({where:{id},data:{status:'FAILED',completedAt:await databaseNow(tx)}});
         return {unavailable:true};
       }
     });
-    if(result.unavailable)throw publicError(404,'NOT_FOUND','This export is no longer available. Request a new one.');
+    if(result.unavailable)throw publicError(HTTP_STATUS.NOT_FOUND,'NOT_FOUND','This export is no longer available. Request a new one.');
     return result;
   }
   async function removeFiles(ids){for(const id of ids)await unlink(id);}
@@ -143,7 +179,7 @@ function createExportService({prisma,jobs,directory=path.resolve(__dirname,'../.
     for(const name of await fs.readdir(directory))if(/^[0-9a-f-]{36}\.(enc|tmp)$/.test(name)) {
       // Recheck each ID after listing: a stale catalog snapshot must not unlink
       // a newly published export from another process. IDs are server UUIDs.
-      if(!await prisma.dataExport.findUnique({where:{id:name.slice(0,36)},select:{id:true}}))
+      if(!await prisma.dataExport.findUnique({where:{id:name.slice(0,UUID_LENGTH)},select:{id:true}}))
         await fs.rm(path.join(directory,name),{force:true});
     }
     await cleanupAdditional();
@@ -152,7 +188,7 @@ function createExportService({prisma,jobs,directory=path.resolve(__dirname,'../.
     await cleanup();
     for(const row of await prisma.dataExport.findMany({where:{status:'PENDING'},select:{id:true,userId:true}}))
       jobs.enqueue(row.userId,signal=>build(row.userId,row.id,signal));
-    let running=false;const timer=setInterval(()=>{if(running)return;running=true;cleanup().catch(()=>{}).finally(()=>{running=false;});},3600000);timer.unref();return ()=>clearInterval(timer);
+    let running=false;const timer=setInterval(()=>{if(running)return;running=true;cleanup().catch(()=>{}).finally(()=>{running=false;});},CLEANUP_INTERVAL_MS);timer.unref();return ()=>clearInterval(timer);
   }
   return {create,get,cleanup,start,removeFiles,directory};
 }

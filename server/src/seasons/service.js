@@ -1,4 +1,5 @@
 'use strict';
+const {HTTP_STATUS}=require('../http/status');
 // Season end. closeSeason() moves one ACTIVE season to ENDED in a single transaction, freezes season_scores
 // (its documented purpose: the end-of-season snapshot) and sends one SEASON_ENDED notification to every
 // runner placed in the top TOP_N of any season board. Boards: territory (cells held at close that were
@@ -6,10 +7,15 @@
 // overall and inside the runner's home region (users.home_region_id; teams have no region column).
 // Only runners who appear on leaderboards and are active take part. Ties share a rank (1, 2, 2, 4), so a
 // tie at 10th place makes every tied runner eligible. A repeat close is a no-op: no duplicate notices.
-const {currentAccount,publicError}=require('../profile/common');
+const {currentAccount,publicError,TX_TIMEOUT_MS,TX_MAX_WAIT_MS}=require('../profile/common');
 const {databaseNow}=require('../auth/session-core');
 const {notify}=require('../notifications/service');
+const {decodeCursor,pageOf}=require('../http/pagination');
+/** Season archive page size (default and maximum). */
+const DEFAULT_ARCHIVE_PAGE=10,MAX_ARCHIVE_PAGE=50;
 const TOP_N=10,METRICS=[['hexes','hexes'],['distance','distanceM'],['runs','runs']];
+/** Closing a season scans every score row, so it gets a longer transaction. */
+const CLOSE_SEASON_TX_TIMEOUT_MS=120000;
 const LABEL={hexes:'territory',distance:'distance',runs:'runs'};
 const fail=(status,code,message)=>{throw publicError(status,code,message);};
 
@@ -21,6 +27,13 @@ function rankGroup(rows,key){
 }
 // rows: [{userId, regionId|null, hexes, distanceM, runs}]; regionNames: Map(regionId -> name).
 // Returns Map(userId -> placements[]), each {metric, scope:'global'|'region', regionName, rank, value}, rank <= TOP_N.
+/**
+ * Top-N placements per metric with region names.
+ * @param {object[]} rows Standing rows.
+ * @param {Map<string,string>} [regionNames] Region id → name.
+ * @param {number} [topN] How many per metric (default 10).
+ * @returns {object[]} Placements; ties share a rank.
+ */
 function seasonPlacements(rows,regionNames=new Map(),topN=TOP_N){
   const out=new Map(),push=(userId,p)=>{if(!out.has(userId))out.set(userId,[]);out.get(userId).push(p);};
   const byRegion=new Map();
@@ -34,13 +47,29 @@ function seasonPlacements(rows,regionNames=new Map(),topN=TOP_N){
 }
 // Best placement first: lowest rank, overall before region, then territory, distance, runs.
 const metricOrder=m=>METRICS.findIndex(([name])=>name===m);
+/**
+ * Sorts placements by metric order then rank.
+ * @param {object[]} rows Placements.
+ * @returns {object[]} New sorted array.
+ */
 const sortPlacements=list=>[...list].sort((a,b)=>a.rank-b.rank||(a.scope===b.scope?0:a.scope==='global'?-1:1)||metricOrder(a.metric)-metricOrder(b.metric));
+/**
+ * Season-ended notification text for a user's placements.
+ * @param {object} season Season.
+ * @param {object[]} placements That user's placements.
+ * @returns {string} Text; a neutral message when unplaced.
+ */
 function noticeText(season,placements){
   const best=sortPlacements(placements)[0],where=best.scope==='global'?'overall':`in ${best.regionName}`;
   const more=placements.length>1?` You placed on ${placements.length} leaderboards.`:'';
   return {title:`${season.name} has ended`,body:`You finished #${best.rank} for ${LABEL[best.metric]} ${where}.${more} Open your season card.`};
 }
 // Competition rank on (hexes desc, distance desc) for season_scores.final_rank.
+/**
+ * Final rank per user and metric (competition ranking, ties share a rank).
+ * @param {object[]} rows Standing rows.
+ * @returns {object[]} Rows with ranks.
+ */
 function finalRanks(rows){
   const sorted=[...rows].sort((a,b)=>b.hexes-a.hexes||b.distanceM-a.distanceM||(a.userId<b.userId?-1:1));
   const ranks=new Map();let rank=0,prev=null;
@@ -75,7 +104,12 @@ async function snapshotRows(tx,season){
   return rows.map(r=>({userId:r.user_id,regionId:r.region_id,hexes:r.hexes,distanceM:Number(r.dist),runs:r.runs,finalRank:r.final_rank}));
 }
 
-// Transitions an ACTIVE season to ENDED. Returns {season, alreadyEnded, participants, notified}.
+/**
+ * Closes a season: snapshots final standings, awards placements and notifies top runners, once (idempotent by season id).
+ * @param {object} prisma Prisma client.
+ * @param {{seasonId:string}} input Season to close.
+ * @returns {Promise<object>} Result; already-closed seasons are a no-op.
+ */
 async function closeSeason(prisma,{seasonId}){
   return prisma.$transaction(async tx=>{
     const [locked]=await tx.$queryRaw`SELECT id FROM seasons WHERE id=${seasonId}::uuid FOR UPDATE`;
@@ -96,15 +130,20 @@ async function closeSeason(prisma,{seasonId}){
       if(await notify(tx,userId,{type:'SEASON_ENDED',...text,ref:{kind:'season',id:season.id}}))notified+=1;
     }
     return {season,alreadyEnded:false,participants:rows.length,notified};
-  },{timeout:120000,maxWait:15000});
+  },{timeout:CLOSE_SEASON_TX_TIMEOUT_MS,maxWait:TX_MAX_WAIT_MS});
 }
 
+/**
+ * Season reads: current season, archive and a season's final standings.
+ * @param {{prisma:object}} deps Dependencies.
+ * @returns {object} Service; unknown seasons are 404.
+ */
 function createSeasonService({prisma}){
-  const read=(req,task)=>prisma.$transaction(async tx=>task(tx,await currentAccount(tx,req)),{timeout:20000});
+  const read=(actor,task)=>prisma.$transaction(async tx=>task(tx,await currentAccount(tx,actor)),{timeout:TX_TIMEOUT_MS});
   // The signed-in runner's own result for an ENDED season (other runners' results are never returned here).
-  const result=(req,seasonId)=>read(req,async(tx,user)=>{
+  const result=(actor,seasonId)=>read(actor,async(tx,user)=>{
     const season=await tx.season.findUnique({where:{id:seasonId},select:{id:true,name:true,startsAt:true,endsAt:true,status:true}});
-    if(!season||season.status!=='ENDED')fail(404,'NOT_FOUND','This season result is not available.');
+    if(!season||season.status!=='ENDED')fail(HTTP_STATUS.NOT_FOUND,'NOT_FOUND','This season result is not available.');
     const rows=await snapshotRows(tx,season),mine=rows.find(r=>r.userId===user.id);
     const dto={season:{id:season.id,name:season.name,startsAt:season.startsAt,endsAt:season.endsAt},participants:rows.length};
     if(!mine)return {...dto,me:null,placements:[]};
@@ -112,12 +151,16 @@ function createSeasonService({prisma}){
     return {...dto,me:{hexesHeld:mine.hexes,distanceM:mine.distanceM,runs:mine.runs,finalRank:mine.finalRank},placements};
   });
   // Ended seasons, newest first, with the caller's final rank when they took part.
-  const list=req=>read(req,async(tx,user)=>{
-    const seasons=await tx.season.findMany({where:{status:'ENDED'},orderBy:[{endsAt:'desc'},{id:'asc'}],take:10,select:{id:true,name:true,startsAt:true,endsAt:true}});
+  const list=(actor,{limit=DEFAULT_ARCHIVE_PAGE,cursor}={})=>read(actor,async(tx,user)=>{
+    const after=decodeCursor(cursor);
+    // Keyset on (endsAt DESC, id ASC): strictly older seasons, or same end time with a later id.
+    const where={status:'ENDED',...(after?{OR:[{endsAt:{lt:after.t}},{endsAt:after.t,id:{gt:after.id}}]}:{})};
+    const rows=await tx.season.findMany({where,orderBy:[{endsAt:'desc'},{id:'asc'}],take:limit+1,select:{id:true,name:true,startsAt:true,endsAt:true}});
+    const {items:seasons,nextCursor}=pageOf(rows,limit,s=>({t:s.endsAt,id:s.id}));
     const scores=seasons.length?await tx.seasonScore.findMany({where:{userId:user.id,seasonId:{in:seasons.map(s=>s.id)}},select:{seasonId:true,finalRank:true}}):[];
     const rank=new Map(scores.map(s=>[s.seasonId,s.finalRank]));
-    return {seasons:seasons.map(s=>({...s,finalRank:rank.get(s.id)??null}))};
+    return {seasons:seasons.map(s=>({...s,finalRank:rank.get(s.id)??null})),nextCursor};
   });
   return {result,list};
 }
-module.exports={closeSeason,createSeasonService,seasonPlacements,finalRanks,noticeText,sortPlacements,TOP_N};
+module.exports={DEFAULT_ARCHIVE_PAGE,MAX_ARCHIVE_PAGE,closeSeason,createSeasonService,seasonPlacements,finalRanks,noticeText,sortPlacements,TOP_N};

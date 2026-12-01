@@ -15,6 +15,11 @@ async function actor(tx,userId){
 }
 const blocked=async(tx,a,b)=>Boolean(await tx.userBlock.findFirst({where:{OR:[{blockerId:a,blockedId:b},{blockerId:b,blockedId:a}]},select:{blockerId:true}}));
 
+/**
+ * Social hooks that write notifications (kudos, comments capped at 30 per hour per run owner, follows).
+ * @param {{clock?:()=>Date}} [deps] Dependencies.
+ * @returns {object} Hooks for createSocialHooks.
+ */
 function createNotificationHooks({clock=()=>new Date()}={}){
   return {
     async kudosGiven(tx,{runId,runOwnerId,giverId}){
