@@ -3,6 +3,8 @@
 // Tokens may point at other tokens (var(--x)) through any depth; translucent fills (chips, badges, notices,
 // danger buttons) are composited over the surface they sit on. Decorative art (--illo-2) is exempt.
 import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import process from 'node:process';
 import console from 'node:console';
 import { checkPair, themesFrom } from './contrast-lib.mjs';
@@ -51,7 +53,7 @@ export const checks = [
   ['--map-restricted', ['--map-bg'], 3],
 ];
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const themes = themesFrom(readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8'));
   let failed = 0, passed = 0;
   for (const [name, tokens] of Object.entries(themes)) {

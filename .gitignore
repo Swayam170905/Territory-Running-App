@@ -24,3 +24,11 @@ local.properties
 /server/storage/apk/*
 !/server/storage/apk/.gitkeep
 /server/storage/exports/
+
+*.bat
+scripts/dev-runner.js
+scripts/fix-pgadmin-elevated.ps1
+scripts/inspect-runtime.js
+scripts/list-users.js
+scripts/start-backend.bat
+scripts/stop-backend.bat
