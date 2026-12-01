@@ -3,15 +3,50 @@ import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-r
 import { useAuth } from './auth/context.jsx';
 import { parseAuthLink, watchNativeAuth } from './auth/deep-links.js';
 import { Notice } from './components/forms.jsx';
-import { friendlyMessage } from './auth/errors.js';
-import { WelcomePage, SignupPage, LoginPage, ForgotPage, ResetPage, VerifyPage } from './pages/auth-pages.jsx';
-import { HomePage, SettingsPage, MethodsPage, SessionsPage, ChangePasswordPage, SignOutControl } from './pages/settings-pages.jsx';
+import { SplashPage, WelcomePage, SignupPage, LoginPage, ForgotPage, ResetPage, VerifyPage } from './pages/auth-pages.jsx';
+const HomePage = lazy(() => import('./pages/feed-pages.jsx').then(m => ({ default: m.HomePage })));
 
-import { UIProvider, Skeleton, InlineNotice } from './ui/index.jsx';
+import { UnreadProvider } from './notifications/unread.jsx';
+import { UIProvider, Skeleton, InlineNotice, Banner } from './ui/index.jsx';
 import { Shell } from './ui/Shell.jsx';
-import { PendingNotice } from './ui/PendingNotice.jsx';
+const PendingNotice = lazy(() => import('./ui/PendingNotice.jsx').then(m => ({ default: m.PendingNotice })));
+const FirstRunIntro = lazy(() => import('./ui/FirstRunIntro.jsx').then(m => ({ default: m.FirstRunIntro })));
 import { firstScreenReady } from './platform/splash.js';
+import { isPushAvailable } from './notifications/push.js';
+const CelebrationHost = lazy(() => import('./celebrate/host.jsx'));
+const SoundsHapticsPage=lazy(()=>import('./pages/settings-pages.jsx').then(m=>({default:m.SoundsHapticsPage})));
+const PushPermissionExplainerHost = lazy(() => import('./notifications/PermissionExplainer.jsx').then(m => ({ default: m.PushPermissionExplainerHost })));
+const StatsPage=lazy(()=>import('./stats/pages.jsx').then(m=>({default:m.StatsPage})));
+const GearPage=lazy(()=>import('./gear/pages.jsx').then(m=>({default:m.GearPage})));
+const GoalsPage=lazy(()=>import('./goals/pages.jsx').then(m=>({default:m.GoalsPage})));
+const RecapPage=lazy(()=>import('./recap/pages.jsx').then(m=>({default:m.RecapPage})));
+const SettingsPage=lazy(()=>import('./pages/settings-pages.jsx').then(m=>({default:m.SettingsPage})));
+const MethodsPage=lazy(()=>import('./pages/settings-pages.jsx').then(m=>({default:m.MethodsPage})));
+const SessionsPage=lazy(()=>import('./pages/settings-pages.jsx').then(m=>({default:m.SessionsPage})));
+const ChangePasswordPage=lazy(()=>import('./pages/settings-pages.jsx').then(m=>({default:m.ChangePasswordPage})));
+const SignOutControl=lazy(()=>import('./pages/settings-pages.jsx').then(m=>({default:m.SignOutControl})));
+const IntervalsPage=lazy(()=>import('./workouts/pages.jsx').then(m=>({default:m.IntervalsPage})));
+const IntervalBuilderPage=lazy(()=>import('./workouts/pages.jsx').then(m=>({default:m.IntervalBuilderPage})));
+const RoutesPage=lazy(()=>import('./routes/pages.jsx').then(m=>({default:m.RoutesPage})));
+const SeasonsPage=lazy(()=>import('./seasons/pages.jsx').then(m=>({default:m.SeasonsPage})));
+const SeasonResultPage=lazy(()=>import('./seasons/pages.jsx').then(m=>({default:m.SeasonResultPage})));
+const TeamTerritoryPage=lazy(()=>import('./pages/team-territory-page.jsx').then(m=>({default:m.TeamTerritoryPage})));
+const IntegrationsPage=lazy(()=>import('./health/pages.jsx').then(m=>({default:m.IntegrationsPage})));
+const WorkoutPage=lazy(()=>import('./pages/workout-pages.jsx').then(m=>({default:m.WorkoutPage})));
+const CommunityPage=lazy(()=>import('./pages/community-pages.jsx').then(m=>({default:m.CommunityPage})));
+const RunPage=lazy(()=>import('./runs/pages.jsx').then(m=>({default:m.RunPage})));
+const RunSummaryPage=lazy(()=>import('./runs/pages.jsx').then(m=>({default:m.RunSummaryPage})));
+const RunHistoryPage=lazy(()=>import('./runs/pages.jsx').then(m=>({default:m.RunHistoryPage})));
+const RunDetailPage=lazy(()=>import('./runs/pages.jsx').then(m=>({default:m.RunDetailPage})));
+const NotificationsPage=lazy(()=>import('./notifications/pages.jsx').then(m=>({default:m.NotificationsPage})));
+const NotificationSettingsPage=lazy(()=>import('./notifications/Settings.jsx').then(m=>({default:m.NotificationSettingsPage})));
+const TerritoryMapPage=lazy(()=>import('./map/TerritoryMapPage.jsx').then(m=>({default:m.TerritoryMapPage})));
 const ProfilePage = lazy(() => import('./pages/profile-pages.jsx').then(m => ({ default: m.ProfilePage })));
+const HomeAreaPage = lazy(() => import('./pages/home-area-page.jsx').then(m => ({ default: m.HomeAreaPage })));
+const ChallengeDetailPage = lazy(() => import('./challenges/pages.jsx').then(m => ({ default: m.ChallengeDetailPage })));
+const BlockedPage = lazy(() => import('./social/blocks.jsx').then(m => ({ default: m.BlockedPage })));
+const RunnerPage = lazy(() => import('./social/runner.jsx').then(m => ({ default: m.RunnerPage })));
+const RequestsPage = lazy(() => import('./social/requests.jsx').then(m => ({ default: m.RequestsPage })));
 const PrivacyPage = lazy(() => import('./pages/profile-pages.jsx').then(m => ({ default: m.PrivacyPage })));
 const ConsentPage = lazy(() => import('./pages/data-pages.jsx').then(m => ({ default: m.ConsentPage })));
 const ExportPage = lazy(() => import('./pages/data-pages.jsx').then(m => ({ default: m.ExportPage })));
@@ -36,19 +71,6 @@ function Protected({ children }) {
   return state.user ? children : <Navigate to="/login" replace />;
 }
 
-function VerificationBanner() {
-  const { auth } = useAuth();
-  const [busy, setBusy] = useState(false), [message, setMessage] = useState(''), [error, setError] = useState('');
-  async function resend() {
-    setBusy(true); setError(''); setMessage('');
-    try { const result = await auth.api.request('/api/auth/verify-email/request', { method: 'POST', body: {} }); setMessage(result.message); }
-    catch (failure) { setError(friendlyMessage(failure)); }
-    finally { setBusy(false); }
-  }
-  return <><InlineNotice error={Boolean(error)} action={busy ? 'Sending…' : 'Resend email'} onAction={() => { if (!busy) resend(); }}><span>Verify your email</span>{error && ` · ${error}`}</InlineNotice><Notice>{message}</Notice></>;
-
-}
-
 export function App(props) { return <UIProvider><AppContent {...props}/></UIProvider>; }
 function AppContent({ downloadUrl, nativeWatch = watchNativeAuth }) {
   const { auth, state } = useAuth(), navigate = useNavigate(), location = useLocation();
@@ -56,6 +78,7 @@ function AppContent({ downloadUrl, nativeWatch = watchNativeAuth }) {
   const clearLink = expected => setLinkState(current => current.link === expected ? { ...current, link: null } : current);
   const navigateRef = useRef(navigate);
   useEffect(() => { navigateRef.current = navigate; }, [navigate]);
+  useEffect(() => { if (auth.setNavigate) auth.setNavigate(navigate); }, [navigate]);
   useEffect(() => { auth.start(); }, [auth]);
   useEffect(() => firstScreenReady(), []);
   useEffect(() => {
@@ -82,34 +105,44 @@ function AppContent({ downloadUrl, nativeWatch = watchNativeAuth }) {
     }
   }, [location.pathname, location.search, navigate]);
   const pageRoutes = routeLocation => <Suspense fallback={<Skeleton label="Loading screen…"/>}><Routes location={routeLocation}>
-    <Route path="/" element={state.user ? <Navigate to="/home" replace /> : <WelcomePage notice={state.authOutcome?.kind === 'error' ? state.authOutcome.message : linkError} />} />
+    <Route path="/" element={state.user ? <Navigate to="/home" replace /> : <SplashPage />} />
+    <Route path="/welcome" element={state.user ? <Navigate to="/home" replace /> : <WelcomePage notice={state.authOutcome?.kind === 'error' ? state.authOutcome.message : linkError} />} />
     <Route path="/signup" element={<SignupPage />} /><Route path="/login" element={<LoginPage />} /><Route path="/forgot" element={<ForgotPage />} />
     <Route path="/reset" element={<ResetPage key={generation} link={link} clearLink={clearLink} />} /><Route path="/verify" element={<VerifyPage key={generation} link={link} clearLink={clearLink} />} />
-    <Route path="/home" element={<Protected><HomePage /></Protected>} /><Route path="/settings" element={<Protected><SettingsPage /></Protected>} />
+    <Route path="/run" element={<Protected><RunPage/></Protected>}/><Route path="/run/summary" element={<Protected><RunSummaryPage/></Protected>}/><Route path="/run/history" element={<Protected><RunHistoryPage/></Protected>}/><Route path="/run/history/:id" element={<Protected><RunDetailPage/></Protected>}/>
+    <Route path="/notifications" element={<Protected><NotificationsPage/></Protected>}/>
+      <Route path="/settings/notifications" element={<Protected><NotificationSettingsPage/></Protected>}/><Route path="/settings/sounds" element={<Protected><SoundsHapticsPage/></Protected>}/><Route path="/settings/integrations" element={<Protected><IntegrationsPage/></Protected>}/>
+    <Route path="/stats" element={<Protected><StatsPage/></Protected>}/><Route path="/recap" element={<Protected><RecapPage/></Protected>}/><Route path="/seasons" element={<Protected><SeasonsPage/></Protected>}/><Route path="/season/:id" element={<Protected><SeasonResultPage/></Protected>}/><Route path="/goals" element={<Protected><GoalsPage/></Protected>}/><Route path="/you/gear" element={<Protected><GearPage/></Protected>}/>
+    <Route path="/map" element={<Protected><TerritoryMapPage/></Protected>}/>
+    <Route path="/home" element={<Protected><HomePage /></Protected>} />
+    <Route path="/workout" element={<Protected><WorkoutPage /></Protected>} />
+    <Route path="/workout/intervals" element={<Protected><IntervalsPage /></Protected>} /><Route path="/workout/intervals/new" element={<Protected><IntervalBuilderPage /></Protected>} /><Route path="/workout/intervals/:id" element={<Protected><IntervalBuilderPage /></Protected>} /><Route path="/workout/routes" element={<Protected><RoutesPage /></Protected>} />
+    <Route path="/community" element={<Protected><CommunityPage /></Protected>} /><Route path="/challenges/:id" element={<Protected><ChallengeDetailPage /></Protected>} />
+    <Route path="/settings" element={<Protected><SettingsPage /></Protected>} />
     <Route path="/settings/methods" element={<Protected><MethodsPage /></Protected>} /><Route path="/settings/sessions" element={<Protected><SessionsPage /></Protected>} />
-    <Route path="/you" element={<Protected><ProfilePage /></Protected>} /><Route path="/you/privacy" element={<Protected><PrivacyPage /></Protected>} />
+    <Route path="/you" element={<Protected><ProfilePage /></Protected>} /><Route path="/you/privacy" element={<Protected><PrivacyPage /></Protected>} /><Route path="/you/privacy/blocked" element={<Protected><BlockedPage /></Protected>} /><Route path="/runners/:id" element={<Protected><RunnerPage /></Protected>} /><Route path="/community/requests" element={<Protected><RequestsPage /></Protected>} /><Route path="/community/team-territory" element={<Protected><TeamTerritoryPage /></Protected>} /><Route path="/you/privacy/home" element={<Protected><HomeAreaPage /></Protected>} />
     <Route path="/you/consent" element={<Protected><ConsentPage /></Protected>} /><Route path="/settings/export" element={<Protected><ExportPage /></Protected>} />
     <Route path="/settings/delete" element={<Protected><DeletePage /></Protected>} /><Route path="/settings/password" element={<Protected><ChangePasswordPage /></Protected>} />
     <Route path="/settings/profile" element={<Navigate to="/you" replace/>}/><Route path="/settings/privacy" element={<Navigate to="/you/privacy" replace/>}/><Route path="/settings/consent" element={<Navigate to="/you/consent" replace/>}/>
-    <Route path="*" element={<section><h1>Page not found</h1><Link className="button secondary" to="/">Go home</Link></section>} />
+    <Route path="*" element={<section><h1>Page not found</h1><p>This screen does not exist. It may have moved.</p><Link className="ui-button ui-button--secondary" to="/">Go home</Link></section>} />
   </Routes></Suspense>;
   const ready = !['restoring', 'storageError', 'blocked'].includes(state.status) &&
     !(state.status === 'reauthRequired' && !['/login', '/signup', '/forgot', '/verify', '/reset'].includes(location.pathname));
-  return <Shell user={state.user} renderRoutes={ready ? pageRoutes : () => null}
-    showFooter={!state.user || location.pathname === '/settings'}
+  return <UnreadProvider api={auth.api} userId={state.user?.id}><Shell user={state.user} renderRoutes={ready ? pageRoutes : () => null}
+    showFooter={!state.user && location.pathname !== '/' || location.pathname === '/settings'}
     footer={<><UpdateBanner api={auth.api} versionCode={__APP_VERSION_CODE__} downloadUrl={downloadUrl}/><p className="small">Territory Run · Android {__APP_VERSION__}</p></>}>
-      {ready && location.pathname !== '/' && state.authOutcome?.code !== 'ACCOUNT_LINK_REQUIRED' && state.authOutcome?.kind !== 'progress' && state.authOutcome && <Notice error={state.authOutcome.kind === 'error'}>{state.authOutcome.message}</Notice>}
-      {location.pathname !== '/' && !state.authOutcome && linkError && <InlineNotice error>{linkError}</InlineNotice>}
-      {state.status === 'restoring' ? <section><h1>Getting ready</h1><Skeleton label="Restoring your sign-in securely…"/></section> :
-        state.status === 'storageError' ? <section><h1>Sign-in storage unavailable</h1><Notice error>{state.message}</Notice><p>Saved data is kept on this phone.</p><button className="primary" onClick={() => auth.start()}>Try again</button></section> :
-          state.status === 'blocked' ? <section><h1>Account unavailable</h1><Notice error>{state.message}</Notice><SignOutControl /></section> :
-            state.status === 'reauthRequired' && !['/login', '/signup', '/forgot', '/verify', '/reset'].includes(location.pathname) ? <section><h1>Sign in again</h1><InlineNotice>{state.message}</InlineNotice><Link className="button primary" to="/login">Go to login</Link></section> : <>
-            {['offline', 'unavailable'].includes(state.status) ? <InlineNotice className="connection-notice" error action="Retry" onAction={() => auth.loadMe().catch(() => {})}>{state.message} Uploads are paused until the connection and sign-in are confirmed.</InlineNotice> :
-              state.user && state.user.emailVerified !== true && location.pathname !== '/verify' && <VerificationBanner />}
+      {ready && location.pathname !== '/' && location.pathname !== '/welcome' && state.authOutcome?.code !== 'ACCOUNT_LINK_REQUIRED' && state.authOutcome?.kind !== 'progress' && state.authOutcome && <Notice error={state.authOutcome.kind === 'error'}>{state.authOutcome.message}</Notice>}
+      {location.pathname !== '/' && location.pathname !== '/welcome' && !state.authOutcome && linkError && <InlineNotice error>{linkError}</InlineNotice>}
+      {state.status === 'restoring' ? <section className="status-screen"><h1>Getting ready</h1><Skeleton label="Restoring your sign-in securely…"/></section> :
+        state.status === 'storageError' ? <section className="status-screen"><h1>Sign-in storage unavailable</h1><Notice error>{state.message}</Notice><p>Saved data is kept on this phone.</p><button className="primary" onClick={() => auth.start()}>Try again</button></section> :
+          state.status === 'blocked' ? <section className="status-screen"><h1>Account unavailable</h1><Notice error>{state.message}</Notice><Suspense fallback={null}><SignOutControl /></Suspense></section> :
+            state.status === 'reauthRequired' && !['/login', '/signup', '/forgot', '/verify', '/reset'].includes(location.pathname) ? <section className="status-screen"><h1>Sign in again</h1><InlineNotice>{state.message}</InlineNotice><Link className="button primary" to="/login">Go to login</Link></section> : <>
+            {['offline', 'unavailable'].includes(state.status) && <Banner className="connection-notice" tone="error" action="Retry" onAction={() => auth.loadMe().catch(() => {})}>{state.message} Uploads are paused until the connection and sign-in are confirmed.</Banner>}
             {state.status === 'signedOut' && state.message && <Notice>{state.message}</Notice>}
-            {location.pathname !== '/' && <PendingNotice/>}
-
-
+            {location.pathname !== '/' && location.pathname !== '/welcome' && <Suspense fallback={null}><PendingNotice/></Suspense>}
+            {location.pathname === '/home' && <Suspense fallback={null}><FirstRunIntro/></Suspense>}
+            {state.status === 'authenticated' && isPushAvailable() && <Suspense fallback={null}><PushPermissionExplainerHost/></Suspense>}
+            {state.status === 'authenticated' && <Suspense fallback={null}><CelebrationHost api={auth.api}/></Suspense>}
           </>}
-  </Shell>;
+  </Shell></UnreadProvider>;
 }

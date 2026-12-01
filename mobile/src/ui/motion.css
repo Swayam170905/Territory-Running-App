@@ -1,14 +1,36 @@
+/* Motion tokens (docs/ai/06). One duration scale and three easings; every transition and
+   animation reads these. Under prefers-reduced-motion the durations collapse to 0 ms, so
+   anything built on the tokens becomes instant without per-component overrides. */
 :root {
-  --motion-short: 100ms; --motion-medium: 200ms; --motion-long: 300ms;
-  --motion-press: 90ms; --motion-tab: 150ms; --motion-sheet: 220ms; --motion-content: 150ms;
-  --ease-standard: cubic-bezier(.2,0,0,1);
-  --ease-enter: cubic-bezier(.05,.7,.1,1);
-  --ease-exit: cubic-bezier(.3,0,.8,.15);
+  --dur-1: 120ms; /* press, toggle, chip */
+  --dur-2: 180ms; /* fade, tab crossfade, small state changes */
+  --dur-3: 240ms; /* screen content, dialogs, banners */
+  --dur-4: 320ms; /* sheets, hero entrance */
+  --dur-5: 480ms; /* largest single move; nothing longer except one-shot celebrations */
+  --ease-standard: cubic-bezier(.2, 0, 0, 1);
+  --ease-decelerate: cubic-bezier(.05, .7, .1, 1); /* entering */
+  --ease-accelerate: cubic-bezier(.3, 0, .8, .15); /* leaving */
+  /* Legacy names kept so older rules keep working; they all resolve to the scale above. */
+  --ease-enter: var(--ease-decelerate);
+  --ease-exit: var(--ease-accelerate);
+  --motion-short: var(--dur-1); --motion-press: var(--dur-1);
+  --motion-medium: var(--dur-2); --motion-tab: var(--dur-2); --motion-content: var(--dur-2);
+  --motion-long: var(--dur-4); --motion-sheet: var(--dur-4);
+}
+@media (prefers-reduced-motion: reduce) {
+  :root { --dur-1: 0ms; --dur-2: 0ms; --dur-3: 0ms; --dur-4: 0ms; --dur-5: 0ms; }
 }
 @keyframes content-enter { from { opacity: 0; } to { opacity: 1; } }
 @keyframes screen-forward { from { opacity: 0; transform: translateX(12px); } to { opacity: 1; transform: none; } }
 @keyframes screen-back { from { opacity: 0; transform: translateX(-12px); } to { opacity: 1; transform: none; } }
 @keyframes surface-enter { from { opacity: 0; transform: translateY(100%); } to { opacity: 1; transform: none; } }
+@keyframes toast-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+@keyframes banner-in { from { opacity: 0; transform: translateY(-100%); } to { opacity: 1; transform: none; } }
+@keyframes scrim-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes dialog-in { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
+@keyframes tile-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes pop-in { from { opacity: 0; transform: scale(.9); } to { opacity: 1; transform: none; } }
+@keyframes spin { to { transform: rotate(360deg); } }
 @keyframes hex-fill { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }

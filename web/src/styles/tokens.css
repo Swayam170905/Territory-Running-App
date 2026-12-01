@@ -42,6 +42,20 @@ html[data-theme="dark"] {
   --accent-contested: #f59e0b;
   --accent-rival: #ef4444;
 
+  --color-paper: #070907;
+  --color-paper-2: #121812;
+  --color-line: #1c261c;
+  --color-ink: #ffffff;
+  --color-muted: #9ca3af;
+  --color-pine: #b5ff14;
+  --color-pine-deep: #0e130e;
+  --color-clay: #f59e0b;
+
+  --font-heading: 'Space Grotesk', 'Barlow Condensed', sans-serif;
+  --font-body: 'Inter', 'Barlow', sans-serif;
+  --font-mono: 'Space Grotesk', ui-monospace, monospace;
+  --font-telemetry: 'Space Grotesk', monospace;
+
   --card-shadow: 0 4px 24px rgba(0, 0, 0, 0.65);
   --hero-glow: radial-gradient(circle at 65% 45%, rgba(181, 255, 20, 0.14) 0%, transparent 60%);
   --brush-highlight: none;
@@ -83,6 +97,21 @@ html[data-theme="dark"] {
   --theme-toggle-hover-border: #b5ff14;
 
   --map-canvas-bg: #0a0e0a;
+
+  /* Tactical token bridges for backwards compatibility */
+  --tactical-surface: #070907;
+  --tactical-surface-container: #121812;
+  --tactical-surface-container-high: #1a241a;
+  --tactical-surface-lowest: #050705;
+  --tactical-surface-low: #0e130e;
+  --tactical-border: #1c261c;
+  --tactical-primary: #b5ff14;
+  --tactical-primary-bright: #c4f22c;
+  --tactical-secondary: #f59e0b;
+  --tactical-threat: #ef4444;
+  --tactical-readout: #ffffff;
+  --tactical-recon: #9ca3af;
+  --tactical-on-surface: #ffffff;
   --radius-micro: 6px;
   --radius-badge: 4px;
 }
@@ -169,6 +198,21 @@ html[data-theme="light"] {
   --theme-toggle-hover-border: #84cc16;
 
   --map-canvas-bg: #eef2ee;
+
+  /* Tactical token bridges for backwards compatibility */
+  --tactical-surface: #f8faf8;
+  --tactical-surface-container: #ffffff;
+  --tactical-surface-container-high: #f1f5f1;
+  --tactical-surface-lowest: #e5e7eb;
+  --tactical-surface-low: #f8faf8;
+  --tactical-border: #e2e8f0;
+  --tactical-primary: #84cc16;
+  --tactical-primary-bright: #65a30d;
+  --tactical-secondary: #f59e0b;
+  --tactical-threat: #ef4444;
+  --tactical-readout: #111827;
+  --tactical-recon: #4b5563;
+  --tactical-on-surface: #111827;
   --radius-micro: 6px;
   --radius-badge: 4px;
 }

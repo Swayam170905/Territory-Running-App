@@ -7,7 +7,7 @@
   "backgroundColor": "#F3EEE4",
   "plugins": {
     "SystemBars": {
-      "style": "LIGHT",
+      "style": "DEFAULT",
       "insetsHandling": "css",
       "initialViewportFitValueHint": "cover"
     },
@@ -18,5 +18,8 @@
       "showSpinner": false,
       "androidScaleType": "CENTER"
     }
+  },
+  "android": {
+    "useLegacyBridge": true
   }
 }

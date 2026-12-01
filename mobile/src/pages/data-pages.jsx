@@ -3,11 +3,11 @@ import {useNavigate} from 'react-router';
 import {useAuth} from '../auth/context.jsx';
 import {friendlyMessage} from '../auth/errors.js';
 import {Notice} from '../components/forms.jsx';
-import {useResource} from './settings-pages.jsx';
+import {useResource} from './use-resource.js';
 import {SettingsFrame,ResourceState} from './profile-pages.jsx';
 import {exportShare} from '../profile/export-share.js';
 import {recordingDecision} from '../profile/consent-controls.js';
-import {Button,Dialog,EmptyState,TextField} from '../ui/index.jsx';
+import {Button,Card,Dialog,EmptyState,TextField} from '../ui/index.jsx';
 
 export function ConsentPage() {
   const {auth}=useAuth(),load=useCallback(()=>auth.api.request('/api/me/consents'),[auth]),data=useResource(load);
@@ -21,12 +21,12 @@ export function ConsentPage() {
     } catch(failure){setError(friendlyMessage(failure));await data.reload();}finally{setBusy(false);}
   }
   return <SettingsFrame title="Consent"><p className="small">Android edition {__APP_VERSION__}</p>
-    <p>Read these notices before your first run. No location is collected in this build. You can use account settings without accepting.</p>
+    <p>Read these notices before your first run. Recording needs them; account settings work without them.</p>
     <ResourceState data={data} label="consent notices"/>{data.phase==='ready'&&<>
-      {data.value.consents.map(row=><article className="consent-card" key={row.type}><h2>{row.title}</h2><p>{row.text}</p><p className="small">Version {row.version} · {row.accepted?'Accepted':'Acceptance needed'}</p></article>)}
-      <Button disabled={busy||data.value.consents.every(c=>c.accepted)} onClick={accept}>{busy?'Saving…':data.value.consents.every(c=>c.accepted)?'Current notices accepted':'Accept current notices'}</Button>
+      {data.value.consents.map(row=><Card className="consent-card" key={row.type}><h2>{row.title}</h2><p>{row.text}</p><p className="small">Version {row.version} · {row.accepted?'Accepted':'Acceptance needed'}</p></Card>)}
+      <Button block disabled={busy||data.value.consents.every(c=>c.accepted)} onClick={accept}>{busy?'Saving…':data.value.consents.every(c=>c.accepted)?'Current notices accepted':'Accept current notices'}</Button>
       <p className="small">Withdraw location consent at any time in Privacy. It stops recording; you choose what happens to unsent points.</p>
-      <h2 className="section-title">Precise location</h2><p>{recordingDecision(data.value.consents,'approximate').reason==='PRECISE_LOCATION_REQUIRED'?recordingDecision(data.value.consents,'approximate').message:'When recording arrives, it will need precise location to validate your route. Approximate location cannot be used for a run.'} Android will ask only when recording is available.</p>
+      <h2 className="section-title">Precise location</h2><p>{recordingDecision(data.value.consents,'approximate').reason==='PRECISE_LOCATION_REQUIRED'?recordingDecision(data.value.consents,'approximate').message:'Runs need precise location to validate your route. Approximate location cannot be used for a run.'} Android asks when you start your first run.</p>
       <details><summary>Consent history ({data.value.history.length})</summary>{data.value.history.length?<ul className="resource-list">{data.value.history.map(row=><li key={row.id}><strong>{row.type} · {row.accepted?'Accepted':'Withdrawn'}</strong><span>Version {row.version}</span><time dateTime={row.createdAt}>{new Date(row.createdAt).toLocaleString()}</time></li>)}</ul>:<p>You have not recorded any consent choices.</p>}</details>
     </>}<Notice error>{error}</Notice><Notice>{message}</Notice></SettingsFrame>;
 }
@@ -54,7 +54,7 @@ export function ExportPage({sharing=exportShare}) {
   }
   return <SettingsFrame title="Export my data"><p>Your JSON file includes your profile, consent history, runs and points, flags, team and notifications. Other runners are labelled Runner.</p>
     <p>It is available for 24 hours, one export at a time. Sharing uses a temporary app-cache file, removed when you return from sharing. Keep the copy private; it may contain your routes.</p>
-    {!job&&<EmptyState title="A copy for you">No export requested on this screen yet. Requesting again will reuse your active export.</EmptyState>}
+    {!job&&<EmptyState art="history" compact title="No export requested yet">Requesting again reuses an export that is still active.</EmptyState>}
     <div className="stack"><Button disabled={busy} onClick={requestExport}>{busy?'Working…':'Request export'}</Button>
       {job&&<><p className="small">Available until {new Date(job.expiresAt).toLocaleString()}</p><Button variant="secondary" disabled={busy} onClick={check}>Check export</Button></>}
       {payload&&<Button disabled={busy} onClick={share}>Share JSON</Button>}
@@ -88,10 +88,10 @@ export function DeletePage() {
         {methods.value.identities.some(r=>r.provider==='PASSWORD')&&methods.value.identities.some(r=>r.provider==='GOOGLE')&&<><label htmlFor="deleteMethod">Confirm with</label><select id="deleteMethod" value={method} onChange={e=>setMethod(e.target.value)}><option value="password">Password</option><option value="google">Fresh Google sign-in</option></select></>}
         {methods.value.identities.some(r=>r.provider==='PASSWORD')&&method==='password'?<TextField id="deletePassword" label="Password" error={fieldErrors.password} name="password" type="password" autoComplete="current-password"/>:<p>A fresh native Google account picker opens after you confirm. Choose the Google account linked to this account.</p>}
         <TextField id="confirmation" label="Type DELETE" error={fieldErrors.confirmation} name="confirmation" autoComplete="off" autoCapitalize="characters" spellCheck={false}/>
-        <Button variant="destructive" type="submit">{busy?'Deleting…':'Delete my account'}</Button>
+        <Button variant="danger" type="submit">{busy?'Deleting…':'Delete my account'}</Button>
       </>}
     </fieldset></form>}{stage==='unsent'&&<Dialog title="Erase unsent data too?" onClose={()=>{setRequest(null);setStage('form');}}><p>There is encrypted unsent data on this phone. Deleting this account also permanently erases that data. It cannot be recovered.</p>
-      <Button variant="destructive" disabled={busy} onClick={()=>finish({...request,eraseUnsent:true})}>{busy?'Deleting…':'Yes, erase unsent data and delete account'}</Button>
+      <Button variant="danger" disabled={busy} onClick={()=>finish({...request,eraseUnsent:true})}>{busy?'Deleting…':'Yes, erase unsent data and delete account'}</Button>
       <Button variant="secondary" disabled={busy} onClick={()=>{setRequest(null);setStage('form');}}>Keep account and data</Button>
     </Dialog>}<Notice error>{error}</Notice></SettingsFrame>;
 }

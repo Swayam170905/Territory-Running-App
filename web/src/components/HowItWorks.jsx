@@ -70,7 +70,6 @@ export default function HowItWorks() {
             WORKS.
           </m.h2>
 
-          {/* Interactive RUN -> CLAIM -> DEFEND Flow Indicator */}
           <div
             className="font-mono"
             role="group"
@@ -116,7 +115,6 @@ export default function HowItWorks() {
           <p>Run tracking and territory claiming are in development.</p>
           <p className="hex-size">Each hex represents an area about 50 m across.</p>
 
-          {/* Animated GPS Hex Progression Graphic */}
           <div
             aria-hidden="true"
             style={{
@@ -151,10 +149,7 @@ export default function HowItWorks() {
                 </g>
               ))}
             </svg>
-            <div
-              className="font-mono"
-              style={{ fontSize: 11, color: '#9CA3AF', marginTop: 4 }}
-            >
+            <div className="font-mono" style={{ fontSize: 11, color: '#9CA3AF', marginTop: 4 }}>
               {how[activeStep][3]}
             </div>
           </div>

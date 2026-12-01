@@ -280,4 +280,48 @@ module.exports = function completeCases({ prisma, pool, config }) {
       ['post','/api/auth/verify-email/request',{}],['post','/api/auth/password/change',{}],['post','/api/auth/google/link',{}],
       ['delete',`/api/auth/sessions/${randomUUID()}`]])error(await bearer(request(f.app)[method](url),a).send(body),403,'ACCOUNT_SUSPENDED');
   });
+
+  test('EDGE malformed, non-object and oversized bodies get the standard error shape; unknown logout is idempotent', async () => {
+    const f=make();
+    for(const body of ['{bad','[]','null','"x"'])
+      error(await request(f.app).post('/api/auth/login').set('Content-Type','application/json').send(body),400,'INVALID_INPUT');
+    error(await request(f.app).post('/api/auth/login').set('Content-Type','text/plain').send('email=a'),400,'INVALID_INPUT');
+    error(await request(f.app).post('/api/auth/login').set('Content-Type','application/json').send(JSON.stringify({email:'a@example.test',password:'x'.repeat(20000)})),413,'BODY_TOO_LARGE');
+    error(await request(f.app).post('/api/auth/login').send({email:'a@example.test',password:'x'.repeat(129)}),400,'INVALID_INPUT');
+    error(await request(f.app).post('/api/auth/login').send({email:{a:1},password:'x'}),400,'INVALID_INPUT');
+    assert.equal((await request(f.app).post('/api/auth/logout').send({refreshToken:randomBytes(32).toString('base64url')})).status,204);
+    error(await request(f.app).post('/api/auth/logout').send({refreshToken:'short'}),400,'INVALID_INPUT');
+  });
+
+  test('EDGE access tokens: none-alg, wrong secret, expired and non-bearer headers are all 401 UNAUTHORIZED', async () => {
+    const f=make(),a=await signup(f);
+    const [h,p]=a.accessToken.split('.');
+    const none=`${Buffer.from('{"alg":"none","typ":"JWT"}').toString('base64url')}.${p}.`;
+    const forged=await issueAccessToken(a.user.id,claims(a.accessToken).sid,'x'.repeat(40),new Date());
+    const old=await issueAccessToken(a.user.id,claims(a.accessToken).sid,config.jwtAccessSecret,new Date(Date.now()-3600000));
+    for(const header of [`Bearer ${none}`,`Bearer ${forged}`,`Bearer ${old}`,`Basic ${a.accessToken}`,`Bearer`,`Bearer ${a.accessToken} x`,''])
+      error(await request(f.app).get('/api/auth/sessions').set('Authorization',header),401,'UNAUTHORIZED');
+    assert.ok(h);
+  });
+
+  test('EDGE correct password cannot sign in suspended or deleted accounts; refresh of an expired token revokes its family', async () => {
+    const f=make(),a=await signup(f);
+    await prisma.user.update({where:{id:a.user.id},data:{suspendedAt:new Date()}});
+    error(await request(f.app).post('/api/auth/login').send({email:a.user.email,password:a.input.password}),403,'ACCOUNT_SUSPENDED');
+    await prisma.user.update({where:{id:a.user.id},data:{suspendedAt:null}});
+    const fresh=await login(f,a);
+    await prisma.authToken.updateMany({where:{tokenHash:tokenHash(fresh.refreshToken)},data:{expiresAt:new Date(Date.now()-1000)}});
+    error(await request(f.app).post('/api/auth/refresh').send({refreshToken:fresh.refreshToken}),401,'INVALID_REFRESH_TOKEN');
+    error(await bearer(request(f.app).get('/api/auth/sessions'),fresh),401,'UNAUTHORIZED');
+  });
+
+  test('EDGE refresh survives 4 concurrent callers: one rotation, no family revocation, session still valid', async () => {
+    const f=make(),a=await signup(f);
+    const rs=await Promise.all([1,2,3,4].map(()=>request(f.app).post('/api/auth/refresh').send({refreshToken:a.refreshToken})));
+    const ok=rs.filter(r=>r.status===200);
+    assert.ok(ok.length>=1);
+    assert.equal(new Set(ok.map(r=>r.body.refreshToken)).size,1);
+    for(const r of rs.filter(r=>r.status!==200))assert.equal(r.body.error.code,'REFRESH_RETRY_EXHAUSTED');
+    assert.equal((await request(f.app).post('/api/auth/refresh').send({refreshToken:ok[0].body.refreshToken})).status,200);
+  });
 };

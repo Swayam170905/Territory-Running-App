@@ -254,11 +254,13 @@ export default function HeroRunnerSection({
               >
                 GET STARTED <span aria-hidden="true">→</span>
               </button>
-              <button
-                type="button"
+              <a
                 className="hero-btn-secondary"
-                onClick={() => onNavigate(isAuthenticated ? 'dashboard' : 'auth')}
+                href="#install"
                 style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
                   background: 'rgba(10, 16, 11, 0.85)',
                   color: '#FFFFFF',
                   border: '1px solid #2A3B2A',
@@ -266,10 +268,11 @@ export default function HeroRunnerSection({
                   fontSize: isMobile ? 13 : 15,
                   fontWeight: 700,
                   borderRadius: 6,
+                  textDecoration: 'none',
                 }}
               >
-                EXPLORE THE PLATFORM
-              </button>
+                Download App
+              </a>
             </m.div>
 
             {/* Live Scroll Telemetry Strip */}

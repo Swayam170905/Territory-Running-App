@@ -43,7 +43,7 @@ test('development outbox writes private messages and failure logs contain only f
     assert.equal((await fs.stat(full)).mode&0o777,0o600);assert.equal((await fs.stat(directory)).mode&0o777,0o700);
     const saved=JSON.parse(await fs.readFile(full,'utf8'));assert.ok(saved.text.includes('/verify?token='+raw));assert.ok(saved.text.includes('24 hours'));
     const logs=[],jobs=createMailJobs(line=>logs.push(line));jobs.enqueue(async()=>{throw Error(raw+' runner@example.test');});await jobs.drain();
-    assert.deepEqual(logs.map(JSON.parse),[{event:'mail_failure',reason:'delivery_failed'}]);
+    assert.deepEqual(logs.map(JSON.parse).map(({time,...rest})=>rest),[{level:'warn',event:'mail_failure',reason:'delivery_failed'}]);
   }finally{await fs.rm(directory,{recursive:true,force:true});}
 });
 
@@ -51,7 +51,7 @@ test('verified-email run policy follows environment defaults and production SMTP
   const env={DATABASE_URL:'postgresql://test:placeholder@localhost/separate_test',CORS_ORIGINS:'http://localhost:5173',
     JWT_ACCESS_SECRET:'test-access-secret-only-01234567890123456789',REFRESH_TOKEN_DERIVATION_SECRET:'test-derivation-secret-only-98765432109876543210'};
   assert.equal(readConfig(env).requireVerifiedEmailForRuns,false);
-  const production={...env,NODE_ENV:'production',WEB_BASE_URL:'https://example.test',MAIL_TRANSPORT:'smtp',
+  const production={...env,NODE_ENV:'production',HOST:'0.0.0.0',CORS_ORIGINS:'https://localhost,capacitor://localhost',WEB_BASE_URL:'https://example.test',MAIL_TRANSPORT:'smtp',TRUST_PROXY:'1',
     SMTP_HOST:'smtp.example.test',SMTP_PORT:'587',SMTP_USER:'test-user',SMTP_PASSWORD:'test-only-password',SMTP_FROM:'mail@example.test'};
   assert.equal(readConfig(production).requireVerifiedEmailForRuns,true);
   assert.equal(readConfig({...production,REQUIRE_VERIFIED_EMAIL_FOR_RUNS:'false'}).requireVerifiedEmailForRuns,false);

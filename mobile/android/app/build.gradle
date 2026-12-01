@@ -12,6 +12,8 @@ android {
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode appVersion.versionCode as Integer
         versionName appVersion.versionName
+        // Mirrors the google-services condition below; MainActivity installs a safe push stub when false.
+        buildConfigField "boolean", "PUSH_CONFIGURED", file('google-services.json').exists() ? "true" : "false"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -19,9 +21,23 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        if (project.hasProperty('TERRITORY_RELEASE_STORE_FILE')) {
+            release {
+                storeFile file(TERRITORY_RELEASE_STORE_FILE)
+                storePassword TERRITORY_RELEASE_STORE_PASSWORD
+                keyAlias TERRITORY_RELEASE_KEY_ALIAS
+                keyPassword TERRITORY_RELEASE_KEY_PASSWORD
+            }
+        }
+    }
     buildTypes {
         release {
-            minifyEnabled false
+            if (project.hasProperty('TERRITORY_RELEASE_STORE_FILE')) {
+                signingConfig signingConfigs.release
+            }
+            minifyEnabled true
+            shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
     }
@@ -39,6 +55,9 @@ dependencies {
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation project(':capacitor-android')
+    // Already supplied at runtime by the approved, unmodified location plugin.
+    // App-owned write-before-bridge journaling needs its native broadcast API.
+    compileOnly 'androidx.localbroadcastmanager:localbroadcastmanager:1.0.0'
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
@@ -46,3 +65,23 @@ dependencies {
 }
 
 apply from: 'capacitor.build.gradle'
+
+// Push notifications need the owner's Firebase file (docs/DEPLOYMENT.md section 7). It is gitignored and optional:
+// without it the plugin is applied nowhere, the APK builds and runs, and push simply stays off.
+if (file('google-services.json').exists()) {
+    apply plugin: 'com.google.gms.google-services'
+} else {
+    logger.lifecycle('google-services.json not found: push notifications are off in this build.')
+}
+
+// Debug simulator UI must never be copied into a release APK by a stale sync.
+// Release native code uses src/release, which contains no synthetic producer.
+tasks.register('verifyReleaseAssets') {
+    doLast {
+        def assets = fileTree('src/main/assets/public') { include '**/*.js' }
+        if (assets.any { it.getText('UTF-8').contains('Start desk simulation') }) {
+            throw new GradleException('Release assets include debug tools. Run npm run build and cap sync android without TERRITORY_DEBUG_BUILD, then retry.')
+        }
+    }
+}
+tasks.matching { it.name == 'preReleaseBuild' }.configureEach { dependsOn('verifyReleaseAssets') }

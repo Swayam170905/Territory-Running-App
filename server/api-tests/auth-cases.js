@@ -139,6 +139,15 @@ module.exports = function authCases({ prisma, pool, config, isolated }) {
     error(await request(ipLimited).post('/api/auth/login').send({ email, password: 'Unknown!Password1' }), 429, 'RATE_LIMITED');
   });
 
+  test('refresh limits are per token, so one device cannot exhaust the limit for others behind the same IP', async () => {
+    const app = makeApp({ authRateLimitMax: 2, authIpRateLimitMax: 100 });
+    const unknown = () => randomBytes(32).toString('base64url');
+    for (let i = 0; i < 4; i++) error(await refresh(app, unknown()), 401, 'INVALID_REFRESH_TOKEN');
+    const repeated = unknown();
+    for (let i = 0; i < 2; i++) error(await refresh(app, repeated), 401, 'INVALID_REFRESH_TOKEN');
+    error(await refresh(app, repeated), 429, 'RATE_LIMITED');
+  });
+
   test('/api/me rejects missing, malformed, incorrectly signed, expired and extra-claim access tokens', async () => {
     const app = makeApp();
     const account = await register(app);
@@ -320,7 +329,8 @@ module.exports = function authCases({ prisma, pool, config, isolated }) {
     assert.ok(logs.some((line) => JSON.parse(line).reason === 'password_mismatch'));
     for (const line of logs) {
       const entry = JSON.parse(line);
-      assert.ok(['durationMs,method,route,status', 'event,reason'].includes(Object.keys(entry).sort().join(',')));
+      assert.ok(['durationMs,level,method,requestId,route,status,time', 'event,level,reason,requestId,time'].includes(Object.keys(entry).sort().join(',')));
+      assert.match(entry.requestId, /^[0-9a-f-]{36}$/);
     }
   });
 };

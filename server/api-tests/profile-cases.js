@@ -5,6 +5,7 @@ const {randomUUID,randomBytes}=require('node:crypto');
 const fs=require('node:fs/promises');
 const path=require('node:path');
 const request=require('supertest');
+const h3=require('h3-js');
 const {createApp}=require('../src/app');
 const {canView,mapIdentity,leaderboardIdentity}=require('../src/profile/privacy');
 const {consentSummary,locationAcceptedAt}=require('../src/profile/consents');
@@ -93,7 +94,7 @@ module.exports=function profileCases({prisma,pool,config}) {
   });
   test('PRIV-01 privacy writes affect public profile reads immediately; followers have access only under FOLLOWERS',async t=>{
     const f=await fixture(t),a=await f.signup(),b=await f.signup(),url=`/api/users/${a.user.id}/profile`;
-    assert.deepEqual((await get(f,a,'/api/me/privacy')).body.privacy,{profileVisibility:'PRIVATE',appearOnLeaderboards:false,shareRouteShapes:false});
+    assert.deepEqual((await get(f,a,'/api/me/privacy')).body.privacy,{profileVisibility:'PRIVATE',appearOnLeaderboards:false,shareRouteShapes:false,homeSet:false,hideRadiusM:200});
     error(await get(f,b,url),404,'NOT_FOUND');
     assert.equal((await patch(f,a,'/api/me/privacy',{profileVisibility:'PUBLIC',shareRouteShapes:true,appearOnLeaderboards:true})).status,200);
     assert.equal((await get(f,b,url)).body.profile.id,a.user.id);
@@ -105,6 +106,32 @@ module.exports=function profileCases({prisma,pool,config}) {
     error(await patch(f,a,'/api/me/privacy',{shareRouteShapes:'yes'}),400,'INVALID_INPUT');
     error(await patch(f,a,'/api/me/privacy',{}),400,'INVALID_INPUT');
     error(await get(f,a,`/api/users/${randomUUID()}/profile`),404,'NOT_FOUND');
+  });
+  test('PRIV-08 no API can set home_hex or hide_radius_m; privacy and profile bodies reject them',async t=>{
+    const f=await fixture(t),a=await f.signup();
+    for(const body of [{homeHex:'8b2a1053d2cffff'},{home_hex:'1'},{hideRadiusM:5000},{profileVisibility:'PUBLIC',homeHex:'1'}])
+      error(await patch(f,a,'/api/me/privacy',body),400,'INVALID_INPUT');
+    for(const body of [{homeHex:'1'},{hideRadiusM:10}])error(await patch(f,a,'/api/me/profile',body),400,'INVALID_INPUT');
+    await get(f,a,'/api/me/privacy');
+    const row=await prisma.userPrivacySetting.findUnique({where:{userId:a.user.id}});
+    assert.equal(row.homeHex,null);assert.equal(row.hideRadiusM,200);assert.equal(row.profileVisibility,'PRIVATE');
+    assert.equal(row.hideRoute,true);assert.equal(row.appearOnLeaderboards,false);
+  });
+  test('PRIV-09 home area: both-or-neither coordinates, fixed radii, h3 res 11 server-side, never echoed, null clears, export carries it',async t=>{
+    const f=await fixture(t),a=await f.signup(),url='/api/me/privacy';
+    for(const body of [{homeLat:12.9},{homeLng:77.5},{homeLat:12.9,homeLng:null},{homeLat:null,homeLng:77.5},{homeLat:91,homeLng:0},{homeLat:0,homeLng:181},{homeLat:'1',homeLng:2},{hideRadiusM:150},{hideRadiusM:'200'},{homeLat:NaN,homeLng:1}])
+      error(await patch(f,a,url,body),400,'INVALID_INPUT');
+    assert.equal((await prisma.userPrivacySetting.findUnique({where:{userId:a.user.id}}))?.homeHex??null,null);
+    const set=await patch(f,a,url,{homeLat:12.9716,homeLng:77.5946,hideRadiusM:500});
+    assert.equal(set.status,200);assert.deepEqual(set.body.privacy,{profileVisibility:'PRIVATE',appearOnLeaderboards:false,shareRouteShapes:false,homeSet:true,hideRadiusM:500});
+    assert.ok(!JSON.stringify(set.body).includes('12.97'));assert.ok(!JSON.stringify((await get(f,a,url)).body).match(/home(Lat|Lng|Hex)/));
+    const row=await prisma.userPrivacySetting.findUnique({where:{userId:a.user.id}});
+    assert.equal(h3.getResolution(row.homeHex.toString(16)),11);assert.equal(row.homeHex.toString(16),h3.latLngToCell(12.9716,77.5946,11));
+    assert.equal((await patch(f,a,url,{hideRadiusM:1000})).body.privacy.homeSet,true);
+    const cleared=await patch(f,a,url,{homeLat:null,homeLng:null});
+    assert.equal(cleared.body.privacy.homeSet,false);assert.equal((await prisma.userPrivacySetting.findUnique({where:{userId:a.user.id}})).homeHex,null);
+    assert.equal((await patch(f,a,url,{profileVisibility:'PUBLIC'})).body.privacy.hideRadiusM,1000);
+    error(await patch(f,{accessToken:'bad'},url,{hideRadiusM:100}),401,'UNAUTHORIZED');
   });
   test('PRIV-02 consent history is ordered, retries are harmless, and stale acceptance cannot undo withdrawal',async t=>{
     const f=await fixture(t),a=await f.signup(),url='/api/me/consents',version=config.consentVersions.LOCATION;
@@ -200,7 +227,7 @@ module.exports=function profileCases({prisma,pool,config}) {
   test('PRIV-05 deleting a captain transfers to the longest-standing member without promoting system role',async t=>{
     const f=await fixture(t),captain=await f.signup(),newer=await f.signup(),oldest=await f.signup();
     await prisma.user.update({where:{id:captain.user.id},data:{role:'ADMIN'}});
-    const team=await prisma.team.create({data:{name:`Team ${randomUUID()}`,colorHex:'#1F5A46',inviteCode:randomUUID().slice(0,12)}});t.after(()=>prisma.team.deleteMany({where:{id:team.id}}));
+    const team=await prisma.team.create({data:{name:`Team ${randomUUID()}`,colorHex:'#1F5A46',inviteCode:randomUUID().replace(/-/g,'').slice(0,12).toUpperCase().replace(/[01]/g,'7')}});t.after(()=>prisma.team.deleteMany({where:{id:team.id}}));
     for(const [account,role,joinedAt] of [[captain,'CAPTAIN',new Date(1)],[newer,'MEMBER',new Date(3)],[oldest,'MEMBER',new Date(2)]])
       await prisma.teamMember.create({data:{userId:account.user.id,teamId:team.id,role,joinedAt}});
     assert.equal((await remove(f,captain)).status,204);
@@ -209,7 +236,7 @@ module.exports=function profileCases({prisma,pool,config}) {
   });
   test('PRIV-05 deleting a sole captain disbands the team; simultaneous member deletions do not deadlock',async t=>{
     const f=await fixture(t),a=await f.signup(),b=await f.signup();
-    const team=await prisma.team.create({data:{name:`Team ${randomUUID()}`,colorHex:'#1F5A46',inviteCode:randomUUID().slice(0,12)}});
+    const team=await prisma.team.create({data:{name:`Team ${randomUUID()}`,colorHex:'#1F5A46',inviteCode:randomUUID().replace(/-/g,'').slice(0,12).toUpperCase().replace(/[01]/g,'7')}});
     await prisma.teamMember.create({data:{userId:a.user.id,teamId:team.id,role:'CAPTAIN'}});
     await prisma.teamMember.create({data:{userId:b.user.id,teamId:team.id}});
     const results=await Promise.all([remove(f,a),remove(f,b)]);assert.deepEqual(results.map(r=>r.status),[204,204]);assert.equal(await prisma.team.findUnique({where:{id:team.id}}),null);
@@ -232,8 +259,8 @@ module.exports=function profileCases({prisma,pool,config}) {
     error(await get(f,b,`/api/me/export/${id}`),404,'NOT_FOUND');error(await get(f,a,`/api/me/export/${randomUUID()}`),404,'NOT_FOUND');
   });
   test('PRIV-06 expiry removes ciphertext and keys, missing artifacts fail safely, and export cannot outlive deletion',async t=>{
-    let now=new Date();const f=await fixture(t,{}, {clock:()=>now}),a=await f.signup();
-    const created=await post(f,a,'/api/me/export');await f.app.locals.profileJobs.drain();const id=created.body.export.id;
+    const f=await fixture(t),a=await f.signup();
+    const created=await post(f,a,'/api/me/export');assert.equal(created.status,202);await f.app.locals.profileJobs.drain();const id=created.body.export.id;
     // Keep JWT inside 15 minutes; the export clock alone advances for expiry.
     const {createExportService}=require('../src/profile/exports');
     const service=createExportService({prisma,jobs:f.app.locals.profileJobs,directory:f.exportDir,clock:()=>new Date(Date.now()+25*3600000)});

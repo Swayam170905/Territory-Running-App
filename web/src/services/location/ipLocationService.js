@@ -10,6 +10,19 @@
  * - Pluggable provider interface without dependency on trials or hardcoded keys.
  */
 
+import { AUTH, request } from '../request.js';
+
+/** Accuracy radius (m) reported for IP locations: city level, about 25 km. */
+export const IP_ACCURACY_M = 25_000;
+
+/** Warning attached to every IP result. */
+export const IP_LOCATION_WARNING = 'Approximate network location. Not valid for GPS running or territory conquest.';
+
+/**
+ * Result used when no IP location is available.
+ * @param {string} [note] Why no location is available.
+ * @returns {object} Approximate, unverified result with null place names and null coordinates.
+ */
 export function createEmptyIpLocationResult(note = 'No IP geolocation provider is configured.') {
   return {
     isConfigured: false,
@@ -21,7 +34,7 @@ export function createEmptyIpLocationResult(note = 'No IP geolocation provider i
     country: null,
     coords: null,
     note,
-    warning: 'Approximate network location. Not valid for GPS running or territory conquest.',
+    warning: IP_LOCATION_WARNING,
   };
 }
 
@@ -32,6 +45,9 @@ export class NullIpLocationProvider {
   name = 'NullIpLocationProvider';
   isConfigured = false;
 
+  /**
+   * @returns {Promise<object>} Always the empty result.
+   */
   async detectLocation() {
     return createEmptyIpLocationResult();
   }
@@ -45,12 +61,22 @@ export class ConfiguredIpLocationProvider {
   name = 'ConfiguredIpLocationProvider';
   isConfigured = true;
 
+  /**
+   * @param {{endpointUrl?:string, customHeaders?:object, parseResponse?:(data:object)=>object|null}} [options={}]
+   *   An empty endpoint makes every lookup return the empty result.
+   */
   constructor(options = {}) {
     this.endpointUrl = options.endpointUrl || '';
     this.customHeaders = options.customHeaders || {};
     this.parseResponse = options.parseResponse || this.defaultParser;
   }
 
+  /**
+   * Reads common IP-lookup field names (latitude/lat, longitude/lon/lng, country_name/country...).
+   * @param {object|null} data Provider response.
+   * @returns {{city:string|null, region:string|null, country:string|null, coords:object|null}|null}
+   *   `coords` is null when the numbers are missing or not numeric.
+   */
   defaultParser(data) {
     if (!data) return null;
     const lat = Number(data.latitude || data.lat);
@@ -65,30 +91,23 @@ export class ConfiguredIpLocationProvider {
           ? {
               latitude: lat,
               longitude: lon,
-              accuracy: 25000, // Explicitly documented ~25km approximate accuracy
+              accuracy: IP_ACCURACY_M,
             }
           : null,
     };
   }
 
+  /**
+   * Calls the configured endpoint (via the shared request helper; no API token is sent).
+   * @returns {Promise<object>} Approximate result; every failure resolves to the empty result with a note.
+   */
   async detectLocation() {
     if (!this.endpointUrl) {
       return createEmptyIpLocationResult('Custom IP geolocation endpoint URL is empty.');
     }
 
     try {
-      const response = await fetch(this.endpointUrl, {
-        headers: {
-          'Accept': 'application/json',
-          ...this.customHeaders,
-        },
-      });
-
-      if (!response.ok) {
-        throw new Error(`IP location HTTP error: ${response.status}`);
-      }
-
-      const raw = await response.json();
+      const raw = await request(this.endpointUrl, { auth: AUTH.NONE, headers: this.customHeaders });
       const parsed = this.parseResponse(raw);
 
       if (!parsed || !parsed.coords) {
@@ -105,7 +124,7 @@ export class ConfiguredIpLocationProvider {
         country: parsed.country,
         coords: parsed.coords,
         note: null,
-        warning: 'Approximate network location. Not valid for GPS running or territory conquest.',
+        warning: IP_LOCATION_WARNING,
       };
     } catch (err) {
       return createEmptyIpLocationResult(`IP location request failed: ${err.message || 'Network error'}`);
@@ -117,18 +136,32 @@ export class ConfiguredIpLocationProvider {
  * Service managing the IP location fallback provider.
  */
 export class IpLocationService {
+  /**
+   * @param {object} [provider=new NullIpLocationProvider()] IP location source.
+   */
   constructor(provider = new NullIpLocationProvider()) {
     this.provider = provider;
   }
 
+  /**
+   * Replaces the provider.
+   * @param {object|null} provider New provider; null or undefined restores the null provider.
+   * @returns {void}
+   */
   setProvider(provider) {
     this.provider = provider || new NullIpLocationProvider();
   }
 
+  /**
+   * @returns {boolean} Whether a real provider is configured (the UI hides the IP option otherwise).
+   */
   get isConfigured() {
     return this.provider.isConfigured;
   }
 
+  /**
+   * @returns {Promise<object>} The provider's result; never used for runs or territory.
+   */
   async detectLocation() {
     return this.provider.detectLocation();
   }

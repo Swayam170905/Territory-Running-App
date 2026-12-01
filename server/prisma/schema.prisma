@@ -66,6 +66,8 @@ enum RunStatus {
   VALID
   FLAGGED
   REJECTED
+  ACTIVE
+  PENDING_VALIDATION
 }
 
 enum HexOutcome {
@@ -90,6 +92,47 @@ enum FlagStatus {
   CONFIRMED
 }
 
+enum FollowStatus {
+  ACCEPTED
+  PENDING
+}
+
+enum ReportTarget {
+  RUN
+  COMMENT
+  USER
+}
+
+enum ReportReason {
+  SPAM
+  HARASSMENT
+  INAPPROPRIATE
+  CHEATING
+  OTHER
+}
+
+enum ReportStatus {
+  OPEN
+  REVIEWED
+  DISMISSED
+}
+
+enum GoalMetric {
+  DISTANCE
+  RUNS
+  HEXES
+}
+
+enum GoalPeriod {
+  WEEK
+  MONTH
+  YEAR
+}
+
+enum GearKind {
+  SHOES
+}
+
 enum NotificationType {
   HEX_LOST
   RUN_VALIDATED
@@ -97,6 +140,13 @@ enum NotificationType {
   BADGE_EARNED
   SEASON_ENDED
   SYSTEM
+  KUDOS
+  COMMENT
+  FOLLOWER
+  FOLLOW_REQUEST
+  TEAM
+  CHALLENGE
+  GOAL
 }
 
 model User {
@@ -136,8 +186,18 @@ model User {
   nameHistory    DisplayNameHistory[]
   consents       UserConsent[]
   dataExports    DataExport[]
-
+  kudos          RunKudos[]
+  comments       RunComment[]
+  blocking       UserBlock[]          @relation("Blocker")
+  blockedBy      UserBlock[]          @relation("Blocked")
+  reports        ContentReport[]
+  notificationPreferences NotificationPreference?
+  goals                   Goal[]
+  challengeParticipations ChallengeParticipant[]
+  createdChallenges       Challenge[]             @relation("ChallengeCreator")
+  gear                    Gear[]
   @@index([homeRegionId])
+  // users_display_name_lower_idx (lower(display_name) text_pattern_ops) is in migration.sql.
   // Canonical display-name uniqueness and CHECKs live in the reviewed SQL.
   @@map("users")
 }
@@ -177,6 +237,7 @@ model AuthToken {
 
   @@index([userId, kind])
   @@index([familyId])
+  @@index([replacedById])
   @@map("auth_tokens")
 }
 
@@ -201,6 +262,7 @@ model Team {
   inviteCode String       @unique @map("invite_code") @db.VarChar(12)
   createdAt  DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
   members    TeamMember[]
+  challenges Challenge[]
 
   @@map("teams")
 }
@@ -214,17 +276,20 @@ model TeamMember {
   team     Team     @relation(fields: [teamId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   // Partial unique index for one CAPTAIN per team is in migration.sql.
+  @@index([teamId])
   @@map("team_members")
 }
 
 model Follow {
-  followerId String   @map("follower_id") @db.Uuid
-  followeeId String   @map("followee_id") @db.Uuid
-  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  follower   User     @relation("Follower", fields: [followerId], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  followee   User     @relation("Followee", fields: [followeeId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  followerId String       @map("follower_id") @db.Uuid
+  followeeId String       @map("followee_id") @db.Uuid
+  status     FollowStatus @default(ACCEPTED)
+  createdAt  DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  follower   User         @relation("Follower", fields: [followerId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  followee   User         @relation("Followee", fields: [followeeId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@id([followerId, followeeId])
+  @@index([followeeId])
   @@map("follows")
 }
 
@@ -248,6 +313,7 @@ model UserBadge {
   badge     Badge    @relation(fields: [badgeId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@id([userId, badgeId])
+  @@index([badgeId])
   @@map("user_badges")
 }
 
@@ -273,6 +339,7 @@ model SeasonScore {
   user      User   @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@id([seasonId, userId])
+  @@index([userId])
   @@map("season_scores")
 }
 
@@ -290,28 +357,97 @@ model UserStat {
 }
 
 model Run {
-  id            String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  userId        String         @map("user_id") @db.Uuid
-  clientRunId   String         @map("client_run_id") @db.Uuid
-  startedAt     DateTime       @map("started_at") @db.Timestamptz(6)
-  endedAt       DateTime       @map("ended_at") @db.Timestamptz(6)
-  distanceM     Int            @map("distance_m")
-  durationS     Int            @map("duration_s")
-  routePolyline String         @default("") @map("route_polyline") @db.Text
-  h3Resolution  Int            @default(11) @map("h3_resolution") @db.SmallInt
-  status        RunStatus      @default(UPLOADING)
-  mockGps       Boolean        @default(false) @map("mock_gps")
-  appVersion    String         @map("app_version") @db.VarChar(20)
-  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
-  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  points        RunPoint[]
-  flags         RunFlag[]
-  ownedHexes    HexOwnership[]
-  hexes         RunHex[]
+  id              String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId          String         @map("user_id") @db.Uuid
+  clientRunId     String         @map("client_run_id") @db.Uuid
+  startedAt       DateTime       @map("started_at") @db.Timestamptz(6)
+  endedAt         DateTime?      @map("ended_at") @db.Timestamptz(6)
+  distanceM       Int            @map("distance_m")
+  durationS       Int?           @map("duration_s")
+  routePolyline   String         @default("") @map("route_polyline") @db.Text
+  h3Resolution    Int            @default(11) @map("h3_resolution") @db.SmallInt
+  status          RunStatus      @default(UPLOADING)
+  mockGps         Boolean        @default(false) @map("mock_gps")
+  appVersion      String         @map("app_version") @db.VarChar(20)
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  runSignals      Json           @default("{}") @map("run_signals") @db.JsonB
+  deletedAt       DateTime?      @map("deleted_at") @db.Timestamptz(6)
+  title           String?        @db.VarChar(80)
+  description     String?        @db.Text
+  perceivedEffort Int?           @map("perceived_effort") @db.SmallInt
+  hiddenFromFeed  Boolean        @default(false) @map("hidden_from_feed")
+  gearId          String?        @map("gear_id") @db.Uuid
+  gear            Gear?          @relation(fields: [gearId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  user            User           @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  kudos           RunKudos[]
+  comments        RunComment[]
+  points          RunPoint[]
+  flags           RunFlag[]
+  ownedHexes      HexOwnership[]
+  hexes           RunHex[]
 
   @@unique([userId, clientRunId])
   @@index([userId, startedAt])
+  @@index([gearId])
+  // CHECKs (effort 1..10, title/description length) and the partial index
+  // runs_valid_started_at_idx are in migration.sql.
   @@map("runs")
+}
+
+model RunKudos {
+  runId     String   @map("run_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  run       Run      @relation(fields: [runId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([runId, userId])
+  @@index([userId, createdAt])
+  @@map("run_kudos")
+}
+
+model RunComment {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  runId     String    @map("run_id") @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  body      String    @db.VarChar(500)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(6)
+  run       Run       @relation(fields: [runId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([runId, createdAt, id])
+  @@index([userId])
+  @@map("run_comments")
+}
+
+model UserBlock {
+  blockerId String   @map("blocker_id") @db.Uuid
+  blockedId String   @map("blocked_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  blocker   User     @relation("Blocker", fields: [blockerId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  blocked   User     @relation("Blocked", fields: [blockedId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  // blocker_id <> blocked_id is a CHECK in migration.sql.
+  @@id([blockerId, blockedId])
+  @@index([blockedId])
+  @@map("user_blocks")
+}
+
+model ContentReport {
+  id         String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  reporterId String?      @map("reporter_id") @db.Uuid
+  targetType ReportTarget @map("target_type")
+  targetId   String       @map("target_id") @db.Uuid
+  reason     ReportReason
+  note       String?      @db.VarChar(300)
+  status     ReportStatus @default(OPEN)
+  createdAt  DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  reporter   User?        @relation(fields: [reporterId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+  // target_id is polymorphic and has no foreign key (see migration.sql).
+  @@index([reporterId])
+  @@map("content_reports")
 }
 
 model RunPoint {
@@ -323,6 +459,8 @@ model RunPoint {
   recordedAt DateTime @map("recorded_at") @db.Timestamptz(6)
   accuracyM  Float    @map("accuracy_m") @db.Real
   speedMps   Float?   @map("speed_mps") @db.Real
+  provider   String   @default("unknown") @db.VarChar(16)
+  isMock     Boolean? @map("is_mock")
   run        Run      @relation(fields: [runId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   // Migration uses BIGINT GENERATED BY DEFAULT AS IDENTITY, not BIGSERIAL.
@@ -347,6 +485,10 @@ model RunFlag {
   resolver   User?           @relation("Resolver", fields: [resolverId], references: [id], onDelete: SetNull, onUpdate: NoAction)
 
   @@index([status, createdAt])
+  @@index([runId])
+  @@index([reporterId])
+  @@index([resolverId])
+  @@index([zoneId])
   @@map("run_flags")
 }
 
@@ -360,6 +502,7 @@ model HexOwnership {
   run           Run      @relation(fields: [runId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@index([ownerId, claimedAt])
+  @@index([runId])
   @@map("hex_ownership")
 }
 
@@ -449,6 +592,7 @@ model DataExport {
 
   // One-active-export partial unique index is in migration.sql.
   @@index([expiresAt])
+  @@index([userId])
   @@map("data_exports")
 }
 
@@ -534,4 +678,91 @@ model AppRelease {
   publishedAt DateTime @default(now()) @map("published_at") @db.Timestamptz(6)
 
   @@map("app_releases")
+}
+
+model NotificationPreference {
+  userId        String  @id @map("user_id") @db.Uuid
+  pushEnabled   Boolean @default(true) @map("push_enabled")
+  hexLost       Boolean @default(true) @map("hex_lost")
+  kudos         Boolean @default(true)
+  comment       Boolean @default(true)
+  follower      Boolean @default(true)
+  team          Boolean @default(true)
+  challenge     Boolean @default(true)
+  goal          Boolean @default(true)
+  season        Boolean @default(true)
+  quietStartMin Int?    @map("quiet_start_min") @db.SmallInt
+  quietEndMin   Int?    @map("quiet_end_min") @db.SmallInt
+  utcOffsetMin  Int     @default(330) @map("utc_offset_min") @db.SmallInt
+  user          User    @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  // CHECKs (quiet range, utc offset) live in migration.sql.
+  @@map("notification_preferences")
+}
+
+model Goal {
+  id           String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId       String      @map("user_id") @db.Uuid
+  metric       GoalMetric
+  period       GoalPeriod
+  targetValue  Int         @map("target_value")
+  createdAt    DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  archivedAt   DateTime?   @map("archived_at") @db.Timestamptz(6)
+  user         User        @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  // Partial unique index (active goals only) lives in migration.sql.
+  @@index([userId], map: "goals_user_id_idx")
+  @@map("goals")
+}
+
+model Gear {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId         String    @map("user_id") @db.Uuid
+  name           String    @db.VarChar(60)
+  brand          String?   @db.VarChar(40)
+  kind           GearKind  @default(SHOES)
+  startDistanceM Int       @default(0) @map("start_distance_m")
+  retireAtM      Int?      @map("retire_at_m")
+  retiredAt      DateTime? @map("retired_at") @db.Timestamptz(6)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  runs           Run[]
+
+  @@index([userId], map: "gear_user_id_idx")
+  @@map("gear")
+}
+
+model Challenge {
+  id           String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  title        String                 @db.VarChar(80)
+  description  String?                @db.VarChar(500)
+  metric       GoalMetric
+  targetValue  Int                    @map("target_value")
+  startsAt     DateTime               @map("starts_at") @db.Timestamptz(6)
+  endsAt       DateTime               @map("ends_at") @db.Timestamptz(6)
+  teamId       String?                @map("team_id") @db.Uuid
+  createdBy    String?                @map("created_by") @db.Uuid
+  createdAt    DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  team         Team?                  @relation(fields: [teamId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  creator      User?                  @relation("ChallengeCreator", fields: [createdBy], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  participants ChallengeParticipant[]
+
+  // CHECKs (title, description, target > 0, ends_at > starts_at) live in migration.sql.
+  @@index([endsAt], map: "challenges_ends_at_idx")
+  @@index([teamId], map: "challenges_team_id_idx")
+  @@index([createdBy])
+  @@map("challenges")
+}
+
+model ChallengeParticipant {
+  challengeId String    @map("challenge_id") @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  joinedAt    DateTime  @default(now()) @map("joined_at") @db.Timestamptz(6)
+  completedAt DateTime? @map("completed_at") @db.Timestamptz(6)
+  challenge   Challenge @relation(fields: [challengeId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([challengeId, userId])
+  @@index([userId], map: "challenge_participants_user_id_idx")
+  @@map("challenge_participants")
 }

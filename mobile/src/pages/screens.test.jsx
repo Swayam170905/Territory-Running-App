@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { it, expect, vi } from 'vitest';
 import { MemoryRouter } from 'react-router';
@@ -6,7 +6,8 @@ import { AuthContext } from '../auth/context.jsx';
 import { ApiError } from '../auth/errors.js';
 import { session } from '../auth/test-helpers.js';
 import { WelcomePage, SignupPage, LoginPage, ForgotPage, ResetPage, VerifyPage, GoogleButton } from './auth-pages.jsx';
-import { HomePage, SettingsPage, MethodsPage, SessionsPage, ChangePasswordPage, SignOutControl } from './settings-pages.jsx';
+import { SettingsPage, MethodsPage, SessionsPage, ChangePasswordPage, SignOutControl } from './settings-pages.jsx';
+import { HomePage } from './feed-pages.jsx';
 import { App, UpdateBanner } from '../App.jsx';
 
 function fakeAuth(state = { status: 'signedOut', user: null, message: '' }) {
@@ -142,7 +143,7 @@ it('sign-in methods shows loading, error/retry, one-method note and successful n
 
 it('sign-in methods has an honest empty state', async () => {
   const auth = fakeAuth(signedIn()); auth.api.request.mockResolvedValue({ identities: [] }); view(<MethodsPage />, auth);
-  expect(await screen.findByText(/No sign-in methods were found/)).toBeVisible();
+  expect(await screen.findByText(/No sign-in methods found/)).toBeVisible();
 });
 
 it('AUTH-06 sessions label This device and revoke only another family, with loading and success', async () => {
@@ -163,7 +164,7 @@ it('AUTH-06 sessions label This device and revoke only another family, with load
 it('sessions and password-method loading errors offer retry; sessions also has an empty state', async () => {
   const auth = fakeAuth(signedIn()); auth.api.request.mockRejectedValueOnce(new ApiError('NETWORK_UNAVAILABLE', 'Offline.')).mockResolvedValue({ sessions: [] });
   const { user } = view(<SessionsPage />, auth); expect(await screen.findByRole('alert')).toHaveTextContent('Offline.');
-  await user.click(screen.getByRole('button', { name: 'Try again' })); expect(await screen.findByText('No active sessions were found.')).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Try again' })); expect(await screen.findByText('No sessions found')).toBeVisible();
 });
 
 it('password change loads methods, validates, handles failure/success and keeps the current session', async () => {
@@ -203,12 +204,12 @@ it('home/settings show only the current account and expected navigation', () => 
   expect(screen.getByText('runner@example.test')).toBeVisible(); expect(screen.getByRole('link', { name: /Active sessions/ })).toHaveAttribute('href', '/settings/sessions');
 });
 
-it('app bootstrap, offline, blocked and verification states are explicit; resume/link watcher stays registered across navigation', async () => {
+it('app bootstrap, offline and blocked states are explicit; resume/link watcher stays registered across navigation', async () => {
   const auth = fakeAuth({ status: 'restoring', user: null, message: '' }), watch = vi.fn(async () => () => {});
   auth.api.request.mockResolvedValue({ versionCode: 2 });
   const { user } = view(<App downloadUrl="http://localhost:5173/#download" nativeWatch={watch} />, auth, '/home');
   expect(screen.getByText('Restoring your sign-in securely…')).toBeVisible();
-  act(() => auth.emit(signedIn())); expect(await screen.findByText('Verify your email')).toBeVisible();
+  act(() => auth.emit(signedIn())); expect(await screen.findByRole('link', { name: 'Start run' })).toBeVisible();
   await user.click(screen.getByRole('link', { name: 'Settings', exact: true })); expect(watch).toHaveBeenCalledOnce();
   act(() => auth.emit({ ...signedIn(), status: 'offline', message: 'Cannot reach the server.' })); expect(screen.getByText(/Uploads are paused/)).toBeVisible();
   act(() => auth.emit({ ...signedIn(), status: 'blocked', message: 'Account suspended. Data stays encrypted.' })); expect(screen.getByRole('heading', { name: 'Account unavailable' })).toBeVisible();
@@ -223,20 +224,6 @@ it.each(['newer', 'empty', 'current', 'preview', 'error'])('update check support
   else if (mode === 'current') expect(await screen.findByText('You have the latest published build.')).toBeVisible();
   else if (mode === 'preview') expect(await screen.findByText('Preview build · newer than the published APK.')).toBeVisible();
   else expect(await screen.findByRole('button', { name: 'Retry update check' })).toBeEnabled();
-});
-
-it('verification banner resends directly, reports rate limits and remains until /api/me confirms verification', async () => {
-  const auth = fakeAuth(signedIn()), watch = async () => () => {};
-  auth.api.request.mockImplementation(async path => {
-    if (path.endsWith('/latest')) return { versionCode: 2 };
-    throw new ApiError('RATE_LIMITED', 'Limited.', 429, 45);
-  });
-  const { user } = view(<App downloadUrl="http://localhost:5173/" nativeWatch={watch} />, auth, '/home');
-  await user.click(await screen.findByRole('button', { name: 'Resend email' }));
-  expect(await screen.findByRole('alert')).toHaveTextContent('45 seconds');
-  expect(screen.getByText('Verify your email')).toBeVisible();
-  act(() => auth.emit({ ...signedIn(), user: { ...session().user, emailVerified: true } }));
-  expect(screen.queryByText('Verify your email')).not.toBeInTheDocument();
 });
 
 it('password change shows an error, then a disabled loading state before retry succeeds', async () => {
@@ -318,4 +305,36 @@ it('UI-07 a blocked-account screen takes priority over a previous Google error i
  view(<App downloadUrl="http://localhost:5173/" nativeWatch={async()=>()=>{}}/>,auth,'/home');
  expect(screen.getAllByRole('alert')).toHaveLength(1);expect(screen.getByRole('alert')).toHaveTextContent('Account unavailable.');
  expect(screen.queryByText('Earlier Google failure.')).toBeNull();
+});
+
+it('auth screens put Google first and validate email on blur with the right keyboard hints', async () => {
+  const { user } = view(<LoginPage />);
+  const google = screen.getByRole('button', { name: 'Continue with Google' }), email = screen.getByLabelText('Email');
+  expect(google.compareDocumentPosition(email) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(email).toHaveAttribute('inputmode', 'email'); expect(email).toHaveAttribute('autocapitalize', 'none');
+  await user.type(email, 'not-an-email'); await user.tab();
+  expect(await screen.findByText(/valid email address/)).toBeInTheDocument();
+});
+
+it('settings groups account, privacy & data, and keeps delete last in its own danger section', () => {
+  view(<SettingsPage />, fakeAuth(signedIn()));
+  const titles = screen.getAllByRole('heading', { level: 2 }).map(h => h.textContent);
+  expect(titles).toEqual(['Account', 'Privacy & data', 'Recording', 'Appearance', 'Danger zone']);
+  expect(screen.getByRole('link', { name: /Delete account/ })).toHaveAttribute('href', '/settings/delete');
+  expect(screen.getByRole('link', { name: /Notifications/ })).toHaveAttribute('href', '/settings/notifications');
+});
+
+it('UI-04 settings Theme defaults to System and applies Light and Dark instantly, stored locally', async () => {
+  localStorage.clear(); delete document.documentElement.dataset.theme;
+  const user = userEvent.setup();
+  view(<SettingsPage />, fakeAuth(signedIn()));
+  const theme = screen.getByRole('group', { name: 'Theme' });
+  expect(within(theme).getByRole('button', { name: 'System' })).toHaveAttribute('aria-pressed', 'true');
+  await user.click(within(theme).getByRole('button', { name: 'Light' }));
+  expect(document.documentElement.dataset.theme).toBe('light');
+  expect(localStorage.getItem('tr.theme')).toBe('light');
+  expect(within(theme).getByRole('button', { name: 'Light' })).toHaveAttribute('aria-pressed', 'true');
+  await user.click(within(theme).getByRole('button', { name: 'Dark' }));
+  expect(document.documentElement.dataset.theme).toBe('dark');
+  localStorage.clear();
 });

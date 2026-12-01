@@ -1,8 +1,16 @@
 import { App } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 
-export const ROOT_ROUTES = new Set(['/', '/home', '/you', '/settings']);
+export const ROOT_ROUTES = new Set(['/', '/welcome', '/home', '/workout', '/community', '/you', '/settings']);
 export function parentRoute(path) {
+  if(path==='/map'||path==='/notifications'||path==='/goals')return '/home';
+  if(path==='/stats'||path==='/recap')return '/workout';
+  if(path==='/you/gear')return '/you';
+  if(path.startsWith('/runners/'))return '/community';
+  if(path==='/you/privacy/blocked'||path==='/you/privacy/home')return '/you/privacy';
+  if(path==='/run')return '/workout';
+  if(path.startsWith('/run/'))return path==='/run/history'?'/run':path==='/run/summary'?'/run':'/run/history';
+  if (path.startsWith('/challenges/') || path === '/community/requests') return '/community';
   if (path === '/you/privacy') return '/you';
   if (path === '/you/consent') return '/you/privacy';
   if (path.startsWith('/settings/')) return '/settings';

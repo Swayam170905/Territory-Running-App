@@ -3,16 +3,18 @@ import {useAuth} from '../auth/context.jsx';
 import {friendlyMessage} from '../auth/errors.js';
 import {normalizeDisplayName} from '../auth/validation.js';
 import {Notice} from '../components/forms.jsx';
-import {useResource} from './settings-pages.jsx';
+import {useResource} from './use-resource.js';
 import {createConsentControls,discardSaved} from '../profile/consent-controls.js';
 import {DISCARD_CONFIRMATION} from '../auth/pending-work.js';
-import {Avatar,Button,Chip,Dialog,ErrorState,InlineNotice,ListRow,Section,Sheet,Skeleton,Switch,TextField} from '../ui/index.jsx';
+import {MyBadges} from '../notifications/MyBadges.jsx';
+import {distanceLabel} from '../runs/format.js';
+import {ActionBar,Avatar,Button,Chip,Dialog,ErrorState,Hero,HeroFigure,InlineNotice,ListRow,Section,Sheet,Skeleton,Stat,StatRow,Switch,TextField,splitUnit} from '../ui/index.jsx';
 
 export function SettingsFrame({title,children}) {
-  return <section><p className="eyebrow">Account settings</p><h1>{title}</h1>{children}</section>;
+  return <section><h1>{title}</h1>{children}</section>;
 }
 export function ResourceState({data,label}) {
-  return data.phase==='loading'?<Skeleton label={`Loading ${label}…`}/>:data.phase==='error'?<ErrorState label="Try again" onRetry={data.reload}>{data.error}</ErrorState>:null;
+  return data.phase==='loading'?<Skeleton label={`Loading ${label}…`}/>:data.phase==='error'?<ErrorState compact label="Try again" onRetry={data.reload}>{data.error}</ErrorState>:null;
 }
 export const HexAvatar = Avatar;
 const profileValues = profile => ({displayName:profile.displayName,avatarId:profile.avatarId,avatarColor:profile.avatarColor,
@@ -54,14 +56,17 @@ function ProfileForm({initial,options,regions,onSave}) {
   }
   const titles={displayName:'Edit display name',bio:'Your bio',preferredUnits:'Distance units',homeRegionId:'Home region',avatar:'Choose your hex'};
   return <div className="profile-overview resource-content" aria-busy={busy}>
-    <div className="profile-identity"><button type="button" className="profile-avatar" aria-label="Change hex avatar" disabled={busy} onClick={()=>open('avatar')}><Avatar id={draft.avatarId} color={draft.avatarColor} size={72}/><span>Change</span></button>
-      <div><p className="eyebrow">Your profile</p><h1><bdi>{draft.displayName}</bdi></h1></div></div>
-    <Section title="About you"><ListRow label="Display name" value={draft.displayName} onClick={()=>open('displayName')} disabled={busy}/>
+    <Hero tone="accent" className="profile-hero" title={<bdi>{draft.displayName}</bdi>}
+      aside={<button type="button" className="profile-avatar" aria-label="Change hex avatar" disabled={busy} onClick={()=>open('avatar')}><Avatar id={draft.avatarId} color={draft.avatarColor} size={72}/><span>Change</span></button>}>
+      <ProfileStats units={draft.preferredUnits}/>
+    </Hero>
+    <Section title="Profile"><ListRow label="Display name" value={draft.displayName} onClick={()=>open('displayName')} disabled={busy}/>
       <ListRow label="Bio" value={draft.bio?'Edit':'Add'} onClick={()=>open('bio')} disabled={busy}>{draft.bio&&<small className="row-support" dir="auto">{draft.bio}</small>}</ListRow>
       <ListRow label="Home region" value={region?region.name:'Not set'} onClick={()=>open('homeRegionId')} disabled={busy}/></Section>
+    <Section title="Training"><ListRow to="/goals" icon="target" label="Goals" subtitle="Weekly, monthly and yearly targets"/><ListRow to="/you/gear" icon="run" label="Gear" subtitle="Track shoe mileage"/></Section>
     <Section title="Preferences"><ListRow id="preferredUnits" label="Distance units" value={draft.preferredUnits==='mi'?'Miles':'Kilometres'} onClick={()=>open('preferredUnits')} disabled={busy}/>
-      <ListRow to="/you/privacy" label="Privacy" value="Visibility & consent"/></Section>
-    {dirty&&<div className="save-actions"><span className="small" role="status">Unsaved changes</span><Button loading={busy} onClick={save}>{busy?'Saving…':'Save profile'}</Button></div>}
+      <ListRow to="/you/privacy" label="Privacy" value="Visibility and consent"/></Section>
+    {dirty&&<ActionBar note="Unsaved changes"><Button loading={busy} onClick={save}>{busy?'Saving…':'Save profile'}</Button></ActionBar>}
     <Notice error>{error}</Notice><Notice>{message}</Notice>
     {editor&&<Sheet title={titles[editor]} onClose={close}>
       {editor==='avatar'?<><fieldset className="field" disabled={busy}><legend>Hex avatar</legend><div className="avatar-grid">{options.avatarIds.map(id=><button type="button" key={id} aria-label={`Avatar ${id+1}`} aria-pressed={id===draft.avatarId} onClick={()=>setDraft(old=>({...old,avatarId:id}))}><Avatar id={id} color={draft.avatarColor}/></button>)}</div></fieldset>
@@ -76,10 +81,24 @@ function ProfileForm({initial,options,regions,onSave}) {
     </Sheet>}
   </div>;
 }
+// Lifetime numbers come from the server; nothing is shown as zero unless it is zero.
+function ProfileStats({units}){
+  const {auth}=useAuth(),load=useCallback(async()=>{
+    const [stats,territory]=await Promise.all([auth.api.request('/api/me/stats/overview?range=week'),auth.api.request('/api/territory/me?limit=1')]);
+    return {lifetime:stats?.lifetime,count:territory?.count};
+  },[auth]),data=useResource(load);
+  if(data.phase==='loading'&&!data.value)return <Skeleton shape="stat" label="Loading your stats…"/>;
+  const life=data.value?.lifetime;
+  if(data.phase==='error'||!life||typeof life.runs!=='number')return <ErrorState onRetry={data.reload} label="Try again">Your totals could not be loaded.</ErrorState>;
+  const count=Number.isFinite(data.value.count)?data.value.count:0;
+  const [distance,unit]=splitUnit(distanceLabel(life.distanceM,units));
+  return <div className="profile-totals" role="group" aria-label="Your totals"><HeroFigure value={count} unit={count===1?'hex':'hexes'} label="Territory held"/>
+    <StatRow label="Lifetime" className="profile-stat-row"><Stat value={life.runs} label={life.runs===1?'Run':'Runs'}/><Stat value={distance} unit={unit} label="Distance"/></StatRow></div>;
+}
 export function ProfilePage() {
   const {auth}=useAuth(),load=useCallback(()=>auth.api.request('/api/me/profile'),[auth]),data=useResource(load);
   const save=async body=>{await auth.api.request('/api/me/profile',{method:'PATCH',body});await auth.loadMe();};
-  return <section><ResourceState data={data} label="your profile"/>{data.phase==='ready'&&<ProfileForm initial={data.value.profile} options={data.value.options} regions={data.value.regions} onSave={save}/>}</section>;
+  return <section>{data.phase!=='ready'&&<Hero title="You" large={false}/>}<ResourceState data={data} label="your profile"/>{data.phase==='ready'&&<ProfileForm initial={data.value.profile} options={data.value.options} regions={data.value.regions} onSave={save}/>}{data.phase==='ready'&&<MyBadges/>}</section>;
 }
 const VISIBILITY=[['PRIVATE','Only me','Your name and profile stay private.'],['FOLLOWERS','My followers','Only people who follow you can view your profile.'],['PUBLIC','Everyone','Anyone can view your profile.']];
 function PrivacyForm({initial,save}) {
@@ -97,8 +116,8 @@ function PrivacyForm({initial,save}) {
     <p className="field-help">Private profiles appear as Runner to other people. Territory ownership stays with your account.</p>
     <Switch label="Appear on leaderboards" name="appearOnLeaderboards" defaultChecked={initial.appearOnLeaderboards} onChange={()=>setDirty(true)}/>
     <Switch label="Share route shapes" name="shareRouteShapes" defaultChecked={initial.shareRouteShapes} onChange={()=>setDirty(true)}/>
-    <p className="small">These preferences will apply when maps and leaderboards arrive.</p>
-    {dirty&&<div className="save-actions"><span className="small" role="status">Unsaved changes</span><Button type="submit" loading={busy}>{busy?'Saving…':'Save privacy choices'}</Button></div>}
+    <p className="small">Leaderboards and other runners’ maps respect these choices.</p>
+    {dirty&&<ActionBar note="Unsaved changes"><Button type="submit" loading={busy}>{busy?'Saving…':'Save privacy choices'}</Button></ActionBar>}
   </fieldset><Notice error>{error}</Notice><Notice>{message}</Notice></form>
     {picker&&<Sheet title="Who can view your profile?" onClose={closePicker}><form ref={selection} onSubmit={event=>{event.preventDefault();closePicker();}}><fieldset className="choice-list"><legend className="sr-only">Profile visibility</legend>{VISIBILITY.map(([value,label,description])=><label key={value}><span>{label}<small className="row-support">{description}</small></span><input type="radio" name="profileVisibility" value={value} defaultChecked={value===visibility}/></label>)}</fieldset><div className="editor-actions"><Button type="submit">Done</Button></div></form></Sheet>}
   </>;
@@ -106,10 +125,11 @@ function PrivacyForm({initial,save}) {
 export function PrivacyPage() {
   const {auth}=useAuth(),load=useCallback(async()=>{const [privacy,consents]=await Promise.all([auth.api.request('/api/me/privacy'),auth.api.request('/api/me/consents')]);return {...privacy,...consents};},[auth]);
   const data=useResource(load);
-  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[withdrawn,setWithdrawn]=useState(false),[confirmDiscard,setConfirmDiscard]=useState(false),[remaining,setRemaining]=useState(0);
+  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[withdrawn,setWithdrawn]=useState(false),[confirmDiscard,setConfirmDiscard]=useState(false),[remaining,setRemaining]=useState(0),[confirmWithdraw,setConfirmWithdraw]=useState(false);
   const controls=createConsentControls(auth);
+  const locationOn=data.value?.consents?.some(row=>row.type==='LOCATION'&&row.accepted);
   async function withdraw() {
-    setBusy(true);setError('');
+    if(busy)return;setConfirmWithdraw(false);setBusy(true);setError('');
     try {await controls.withdraw(data.value.consents.find(row=>row.type==='LOCATION'));setRemaining(await auth.pendingCount());setWithdrawn(true);await data.reload();}
     catch(failure){setWithdrawn(true);setError(`Recording is stopped on this phone. Withdrawal was not saved: ${friendlyMessage(failure)} Retry when connected.`);setRemaining(await auth.pendingCount());}
     finally{setBusy(false);}
@@ -120,11 +140,15 @@ export function PrivacyPage() {
   }
   return <SettingsFrame title="Privacy"><ResourceState data={data} label="privacy choices"/>{data.phase==='ready'&&<>
     <PrivacyForm initial={data.value.privacy} save={body=>auth.api.request('/api/me/privacy',{method:'PATCH',body})}/>
-    <Section title="Location consent"><p>Withdrawing stops recording on this phone immediately. Other devices must check the server before sending new points.</p>
-    <Button variant="secondary" disabled={busy} onClick={withdraw}>{busy?'Working…':'Withdraw location consent'}</Button>
-    <ListRow to="/you/consent" label="Consent & history"/></Section>
+    <Section title="Home area"><ListRow to="/you/privacy/home" label="Hide my home area" value={data.value.privacy.homeSet?`On, ${data.value.privacy.hideRadiusM>=1000?data.value.privacy.hideRadiusM/1000+' km':data.value.privacy.hideRadiusM+' m'}`:'Off'}/></Section>
+    <Section title="Blocked runners"><ListRow to="/you/privacy/blocked" label="Blocked runners" value="Manage"/></Section>
+    <Section title="Location consent"><ListRow to="/you/consent" label="Consent and history"/></Section>
+    {locationOn?<><p className="small">Withdrawing stops recording on this phone straight away. Other devices check the server before sending new points.</p>
+    <Button variant="secondary" block disabled={busy} onClick={()=>setConfirmWithdraw(true)}>{busy?'Withdrawing…':'Withdraw location consent'}</Button></>
+      :!withdrawn&&<p className="small">Location consent is off, so this account cannot record runs. Review it in Consent and history to start recording again.</p>}
+    {confirmWithdraw&&<Dialog title="Withdraw location consent?" onClose={()=>setConfirmWithdraw(false)}><p>Recording stops on this phone straight away, including a run in progress. You can give consent again later from Consent and history.</p><Button variant="danger" block onClick={withdraw}>Withdraw consent</Button><Button variant="secondary" block data-autofocus onClick={()=>setConfirmWithdraw(false)}>Keep recording allowed</Button></Dialog>}
   </>}{withdrawn&&<InlineNotice>Recording is stopped. {remaining?'Choose whether to upload the earlier points or discard them.':'There is no unsent data on this phone.'}</InlineNotice>}
-    {withdrawn&&remaining>0&&<div className="stack"><Button variant="secondary" disabled={busy} onClick={()=>saved('upload')}>Upload earlier points</Button><Button variant="destructive" disabled={busy} onClick={()=>setConfirmDiscard(true)}>Discard saved points…</Button>
-      {confirmDiscard&&<Dialog title="Discard saved points?" onClose={()=>setConfirmDiscard(false)}><p>This permanently erases the saved points. They cannot be recovered.</p><Button variant="destructive" disabled={busy} onClick={()=>saved('discard')}>Yes, discard saved points</Button><Button variant="secondary" onClick={()=>setConfirmDiscard(false)}>Keep encrypted points</Button></Dialog>}</div>}
+    {withdrawn&&remaining>0&&<div className="stack"><Button variant="secondary" disabled={busy} onClick={()=>saved('upload')}>Upload earlier points</Button><Button variant="danger" disabled={busy} onClick={()=>setConfirmDiscard(true)}>Discard saved points…</Button>
+      {confirmDiscard&&<Dialog title="Discard saved points?" onClose={()=>setConfirmDiscard(false)}><p>This permanently erases the saved points. They cannot be recovered.</p><Button variant="danger" disabled={busy} onClick={()=>saved('discard')}>Yes, discard saved points</Button><Button variant="secondary" onClick={()=>setConfirmDiscard(false)}>Keep encrypted points</Button></Dialog>}</div>}
     <Notice error>{error}</Notice></SettingsFrame>;
 }

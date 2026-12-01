@@ -12,7 +12,7 @@ const types=['LOCATION','TERMS','PRIVACY'];
 const notices=()=>({consents:types.map((type,i)=>({type,title:['Location processing','Terms of use','Privacy notice'][i],text:'Plain consent text.',version:'v1',etag:`"${type}:none"`,accepted:false,requiresAcceptance:true})),history:[]});
 function setup(Page,request,extra={}) {
   const state={status:'authenticated',user:{id:'me',emailVerified:false}};
-  const auth={getSnapshot:()=>state,subscribe:()=>()=>{},loadMe:vi.fn(async()=>{}),api:{request:vi.fn(request)},
+  const auth={getSnapshot:()=>state,subscribe:()=>()=>{},loadMe:vi.fn(async()=>{}),api:{request:vi.fn((url,o)=>url.startsWith('/api/me/stats/overview')?Promise.resolve({lifetime:{runs:4,distanceM:20000,durationS:6000}}):url.startsWith('/api/territory/me')?Promise.resolve({count:7,hexes:[]}):request(url,o))},
     pending:{stopRecording:vi.fn(async()=>{}),upload:vi.fn(async()=>{}),discard:vi.fn(async()=>{})},
     pendingCount:vi.fn(async()=>0),deleteAccount:vi.fn(async()=>{}),...extra};
   render(<AuthContext.Provider value={auth}><MemoryRouter><Page/></MemoryRouter></AuthContext.Provider>);
@@ -45,7 +45,7 @@ it('closing an editor keeps unsaved native autofill in memory and does not submi
   screen.getByLabelText('Bio',{exact:true}).value='Draft from keyboard';await user.click(screen.getByRole('button',{name:'Close',exact:true}));
   expect(screen.getByText('Draft from keyboard')).toBeVisible();expect(screen.getByText('Unsaved changes')).toBeVisible();
   await user.click(screen.getByRole('button',{name:/^Bio/}));expect(screen.getByLabelText('Bio',{exact:true})).toHaveValue('Draft from keyboard');
-  expect(auth.api.request).toHaveBeenCalledTimes(1);
+  expect(auth.api.request.mock.calls.filter(([url,o])=>url==='/api/me/profile'&&o?.method==='PATCH')).toHaveLength(0);
 });
 it.each([ProfilePage,PrivacyPage,ConsentPage,DeletePage])('%s shows offline error and retry instead of blank content',async Page=>{
   const {auth,user}=setup(Page,async()=>{throw new ApiError('NETWORK_UNAVAILABLE','Cannot reach the server.');});
@@ -60,8 +60,13 @@ it('PRIV-01 privacy saves all choices including unchecked route sharing',async()
   expect(auth.api.request).toHaveBeenCalledWith('/api/me/privacy',{method:'PATCH',body:{profileVisibility:'FOLLOWERS',appearOnLeaderboards:true,shareRouteShapes:false}});
 });
 it('PRIV-02 withdrawal keeps saved data and offers upload or a second explicit discard tap',async()=>{
-  const {auth,user}=setup(PrivacyPage,async url=>url.includes('consents')?notices():{privacy:{profileVisibility:'PRIVATE',appearOnLeaderboards:false,shareRouteShapes:false}}, {pendingCount:vi.fn(async()=>2)});
+  const accepted=()=>{const n=notices();n.consents=n.consents.map(c=>({...c,accepted:true,requiresAcceptance:false}));return n;};
+  const {auth,user}=setup(PrivacyPage,async url=>url.includes('consents')?accepted():{privacy:{profileVisibility:'PRIVATE',appearOnLeaderboards:false,shareRouteShapes:false}}, {pendingCount:vi.fn(async()=>2)});
   await user.click(await screen.findByRole('button',{name:'Withdraw location consent'}));
+  expect(auth.pending.stopRecording).not.toHaveBeenCalled();
+  await user.click(screen.getByRole('button',{name:'Keep recording allowed'}));expect(screen.queryByRole('dialog')).toBeNull();expect(auth.pending.stopRecording).not.toHaveBeenCalled();
+  await user.click(screen.getByRole('button',{name:'Withdraw location consent'}));
+  await user.click(screen.getByRole('button',{name:'Withdraw consent'}));
   expect(auth.pending.stopRecording).toHaveBeenCalledWith('me','consent-withdrawn');await screen.findByText(/Choose whether to upload/);
   expect(auth.pending.discard).not.toHaveBeenCalled();await user.click(screen.getByRole('button',{name:'Discard saved points…'}));expect(auth.pending.discard).not.toHaveBeenCalled();
   await user.click(screen.getByRole('button',{name:'Yes, discard saved points'}));expect(auth.pending.discard).toHaveBeenCalledWith('me','DISCARD_UNSENT_DATA');
@@ -98,4 +103,33 @@ it('export reports offline and expiry errors and permits a new request',async()=
   await user.click(screen.getByRole('button',{name:'Request export'}));expect(await screen.findByRole('alert')).toHaveTextContent('Cannot reach');
   auth.api.request.mockResolvedValueOnce({export:{id:'expired',expiresAt:new Date().toISOString()}}).mockRejectedValueOnce(new ApiError('NOT_FOUND','The export has expired.',404));
   await user.click(screen.getByRole('button',{name:'Request export'}));await user.click(await screen.findByRole('button',{name:'Check export'}));expect(await screen.findByRole('alert')).toHaveTextContent('expired');
+});
+
+it('profile shows real lifetime totals and a retryable error when they fail',async()=>{
+  setup(ProfilePage,async()=>own());
+  const totals=await screen.findByLabelText('Your totals');
+  expect(totals).toHaveTextContent('4');expect(totals).toHaveTextContent('20.00 km');expect(totals).toHaveTextContent('7 hexes');
+});
+it('privacy page links to the home-area screen and shows its state',async()=>{
+  setup(PrivacyPage,async url=>url.includes('consents')?notices():{privacy:{profileVisibility:'PRIVATE',appearOnLeaderboards:false,shareRouteShapes:false,homeSet:true,hideRadiusM:1000}});
+  const link=await screen.findByRole('link',{name:/Hide my home area/});expect(link).toHaveAttribute('href','/you/privacy/home');expect(link).toHaveTextContent('On, 1 km');
+});
+
+it('PRIV-05 withdrawal is offered only while location consent is on',async()=>{
+  setup(PrivacyPage,async url=>url.includes('consents')?notices():{privacy:{profileVisibility:'PRIVATE',appearOnLeaderboards:false,shareRouteShapes:false}});
+  expect(await screen.findByText(/Location consent is off/)).toBeVisible();
+  expect(screen.queryByRole('button',{name:'Withdraw location consent'})).toBeNull();
+});
+it('profile design pass: the You hero stays while loading or failing, the name becomes the hero once loaded, Save sits in the action bar',async()=>{
+  let fail=true;
+  const {user}=setup(ProfilePage,async(_url,options)=>{if(fail)throw new ApiError('Cannot reach the server.',{status:0});return options?.method==='PATCH'?{profile}:own();});
+  expect(screen.getByRole('heading',{level:1,name:'You'})).toBeTruthy();
+  const retry=await screen.findByRole('button',{name:'Try again'});
+  expect(screen.getByRole('heading',{level:1,name:'You'})).toBeTruthy();
+  fail=false;await user.click(retry);
+  const name=await screen.findByRole('heading',{level:1,name:'Trail Runner'});
+  expect(name.closest('.ui-hero')).toBeTruthy();expect(screen.getAllByRole('heading',{level:1})).toHaveLength(1);
+  expect(await screen.findByText('Territory held')).toBeTruthy();
+  await user.click(screen.getByRole('button',{name:/^Bio/}));screen.getByLabelText('Bio',{exact:true}).value='Hills';await user.click(screen.getByRole('button',{name:'Done',exact:true}));
+  expect(screen.getByRole('button',{name:/^Save/}).closest('.ui-action-bar')).toBeTruthy();
 });

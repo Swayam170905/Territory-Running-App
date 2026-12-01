@@ -4,7 +4,6 @@ import Logo from './components/Logo.jsx';
 import DownloadControl from './components/DownloadControl.jsx';
 import HeroRunnerSection from './components/HeroRunnerSection.jsx';
 import HowItWorks from './components/HowItWorks.jsx';
-import Roadmap from './components/Roadmap.jsx';
 import InstallGuide from './components/InstallGuide.jsx';
 import FAQ from './components/FAQ.jsx';
 import ThemeToggle from './components/ThemeToggle.jsx';
@@ -93,11 +92,10 @@ function LandingPage({ theme, toggleTheme, onNavigate, isAuthenticated }) {
           <TerritoryExplodedShowcase onExplore={openExperience} />
         </Suspense>
 
-        {/* SECTION 04 — PLATFORM FEATURES & ROADMAP */}
+        {/* SECTION 04 — PLATFORM FEATURES */}
         <Suspense fallback={null}>
           <PlatformFeatures onExplore={openExperience} />
         </Suspense>
-        <Roadmap />
 
         {/* SECTION 05 — ANDROID DOWNLOAD */}
         <InstallGuide control={control} sectionRef={installRef} />
@@ -161,7 +159,7 @@ export default function App() {
         setView('dashboard');
       } else if (hash === '#auth' || hash === '#login' || hash === '#register') {
         setView('auth');
-      } else if (hash === '#home' || hash === '#top' || hash === '') {
+      } else if (hash === '#home' || hash === '#top' || hash === '#install' || hash === '#how-it-works' || hash === '#faq' || hash === '') {
         setView('landing');
       }
     };
@@ -170,6 +168,14 @@ export default function App() {
   }, []);
 
   const handleNavigate = (newView) => {
+    if (newView === 'install') {
+      setView('landing');
+      window.location.hash = '#install';
+      requestAnimationFrame(() => {
+        document.getElementById('install')?.scrollIntoView({ behavior: 'smooth' });
+      });
+      return;
+    }
     setView(newView);
     if (newView === 'dashboard') {
       window.location.hash = '#dashboard';
@@ -199,9 +205,10 @@ export default function App() {
               theme={theme}
               onToggleTheme={toggleTheme}
               onNavigateLanding={() => handleNavigate('landing')}
+              onNavigateInstall={() => handleNavigate('install')}
               onLogout={async () => {
                 await auth.logout();
-                handleNavigate('landing');
+                handleNavigate('auth');
               }}
               user={auth.user}
               profile={auth.profile}

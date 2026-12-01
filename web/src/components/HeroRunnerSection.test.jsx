@@ -40,8 +40,8 @@ test('HeroRunnerSection renders headline, CTAs, and telemetry cleanly', async ()
   expect(screen.getByText(/Turn your everyday runs into a battle for territory/)).toBeInTheDocument();
 
   await user.click(screen.getByRole('button', { name: /GET STARTED/i }));
-  await user.click(screen.getByRole('button', { name: /EXPLORE THE PLATFORM/i }));
-  expect(onNavigate).toHaveBeenCalledTimes(2);
+  expect(onNavigate).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole('link', { name: 'Download App' })).toHaveAttribute('href', '#install');
 });
 
 test('PlatformFeatures renders all six ecosystem pillars and triggers exploration', async () => {

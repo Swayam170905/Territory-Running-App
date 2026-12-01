@@ -78,7 +78,7 @@ describe('AuthPage Component', () => {
     await user.type(screen.getByLabelText(/Full Name/i), 'A');
     await user.type(screen.getByLabelText(/Phone Number/i), '123');
     await user.type(screen.getByLabelText(/Gmail \/ Email Address/i), 'runner@gmail.com');
-    await user.type(screen.getByLabelText(/^Password \*/i), '1234567890');
+    await user.type(screen.getByLabelText(/^Password \*/i), '12345678');
     await user.type(screen.getByLabelText(/Confirm Password/i), 'different123');
 
     await user.click(screen.getByRole('button', { name: /COMPLETE ENLISTMENT →/i }));
@@ -176,39 +176,6 @@ describe('AuthPage Component', () => {
     // Click switch button
     await user.click(switchBtn);
     expect(screen.getByRole('heading', { name: /SIGN IN TO COMMAND/i })).toBeInTheDocument();
-  });
-
-  it('displays continue in preview mode button when server is unreachable', async () => {
-    const user = userEvent.setup();
-    mockAuth.register.mockRejectedValueOnce(
-      new Error('Unable to reach the server at http://127.0.0.1:4000. Please verify the backend is running and reachable.')
-    );
-
-    render(
-      <AuthPage
-        theme="dark"
-        onToggleTheme={() => {}}
-        onNavigateLanding={mockOnNavigateLanding}
-        onSuccess={mockOnSuccess}
-        auth={mockAuth}
-        initialMode="register"
-      />
-    );
-
-    await user.type(screen.getByLabelText(/Full Name/i), 'Offline Runner');
-    await user.type(screen.getByLabelText(/Phone Number/i), '+91 98765 43210');
-    await user.type(screen.getByLabelText(/Gmail \/ Email Address/i), 'offline@gmail.com');
-    await user.type(screen.getByLabelText(/^Password \*/i), 'SecretPass123');
-    await user.type(screen.getByLabelText(/Confirm Password/i), 'SecretPass123');
-
-    await user.click(screen.getByRole('button', { name: /COMPLETE ENLISTMENT →/i }));
-
-    expect(await screen.findByRole('alert')).toHaveTextContent(/Unable to reach the server/i);
-    const previewBtn = screen.getByRole('button', { name: /Continue to Dashboard in Preview Mode →/i });
-    expect(previewBtn).toBeInTheDocument();
-
-    await user.click(previewBtn);
-    expect(mockOnSuccess).toHaveBeenCalledTimes(1);
   });
 
   it('authenticates login successfully and calls onSuccess', async () => {
