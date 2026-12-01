@@ -5,7 +5,6 @@ import Logo from './components/Logo.jsx';
 import DownloadControl from './components/DownloadControl.jsx';
 import TerritoryMap from './components/TerritoryMap.jsx';
 import HowItWorks from './components/HowItWorks.jsx';
-import Roadmap from './components/Roadmap.jsx';
 import InstallGuide from './components/InstallGuide.jsx';
 import FAQ from './components/FAQ.jsx';
 import ThemeToggle from './components/ThemeToggle.jsx';
@@ -90,9 +89,9 @@ function LandingPage({ theme, toggleTheme, onNavigate, isAuthenticated }) {
               <button type="button" className="hero-btn-primary" onClick={() => onNavigate(isAuthenticated ? 'dashboard' : 'auth')}>
                 Get Started <span aria-hidden="true">→</span>
               </button>
-              <button type="button" className="hero-btn-secondary" onClick={() => onNavigate(isAuthenticated ? 'dashboard' : 'auth')}>
-                Explore the Platform
-              </button>
+              <a href="#install" className="hero-btn-secondary">
+                Download App
+              </a>
             </div>
 
             {/* Accessible slots for release download tests and intersection observers without visual clutter */}
@@ -251,8 +250,6 @@ function LandingPage({ theme, toggleTheme, onNavigate, isAuthenticated }) {
       </section>
 
       <HowItWorks />
-
-      <Roadmap />
 
       <InstallGuide control={control} sectionRef={installRef} />
 

@@ -120,11 +120,13 @@ test('Android sticky download appears only after hero passes and stays hidden be
   expect(screen.queryByText(/Open this page on your Android/)).not.toBeInTheDocument();
 });
 
-test('install guide, roadmap and native FAQ describe only the early shell', async () => {
+test('install guide and native FAQ render without the removed in-development section and replace Explore with Download App', async () => {
   ready(); render(<App />);
   await screen.findByRole('heading', { name: 'Version 0.1.1' });
-  expect(screen.getAllByText('In development')).toHaveLength(5);
-  expect(screen.getByText(/Only the Android download is available today/)).toBeInTheDocument();
+  expect(screen.queryByText('In development')).not.toBeInTheDocument();
+  expect(screen.queryByText(/Only the Android download is available today/)).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Explore the Platform' })).not.toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Download App' })).toHaveAttribute('href', '#install');
   expect(screen.getByText(/Play Protect may warn because/)).toBeInTheDocument();
   const summary = screen.getByText('What permissions does it need?');
   expect(summary.tagName).toBe('SUMMARY');
