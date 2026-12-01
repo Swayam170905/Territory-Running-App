@@ -288,7 +288,7 @@ export default function App() {
         setView('dashboard');
       } else if (hash === '#auth' || hash === '#login' || hash === '#register') {
         setView('auth');
-      } else if (hash === '#home' || hash === '#top' || hash === '') {
+      } else if (hash === '#home' || hash === '#top' || hash === '#install' || hash === '#how-it-works' || hash === '#faq' || hash === '') {
         setView('landing');
       }
     };
@@ -297,6 +297,14 @@ export default function App() {
   }, []);
 
   const handleNavigate = (newView) => {
+    if (newView === 'install') {
+      setView('landing');
+      window.location.hash = '#install';
+      requestAnimationFrame(() => {
+        document.getElementById('install')?.scrollIntoView({ behavior: 'smooth' });
+      });
+      return;
+    }
     setView(newView);
     if (newView === 'dashboard') {
       window.location.hash = '#dashboard';
@@ -326,6 +334,7 @@ export default function App() {
               theme={theme}
               onToggleTheme={toggleTheme}
               onNavigateLanding={() => handleNavigate('landing')}
+              onNavigateInstall={() => handleNavigate('install')}
               onLogout={async () => {
                 await auth.logout();
                 handleNavigate('auth');

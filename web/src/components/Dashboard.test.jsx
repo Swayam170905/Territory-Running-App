@@ -105,4 +105,26 @@ describe('Dashboard Component', () => {
     await userEvent.click(logoutBtns[1]);
     expect(handleLogout).toHaveBeenCalled();
   });
+
+  it('shows locked mobile-app prompt with Download App button on Run & Track tab', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+    const handleNavigateInstall = vi.fn();
+    render(
+      <Dashboard
+        theme="dark"
+        onToggleTheme={() => {}}
+        onNavigateLanding={() => {}}
+        onNavigateInstall={handleNavigateInstall}
+      />,
+    );
+    const runNavBtn = screen.getByRole('button', { name: /^Run & Track$/i });
+    await userEvent.click(runNavBtn);
+    expect(screen.getByText(/UNLOCK LIVE RUNS ON THE MOBILE APP/i)).toBeInTheDocument();
+    expect(screen.queryByText(/LIVE RUN & TERRITORY CONQUEST/i)).not.toBeInTheDocument();
+
+    const downloadBtn = await screen.findByRole('button', { name: /Download App/i });
+    await userEvent.click(downloadBtn);
+    expect(handleNavigateInstall).toHaveBeenCalledTimes(1);
+    vi.unstubAllGlobals();
+  });
 });
