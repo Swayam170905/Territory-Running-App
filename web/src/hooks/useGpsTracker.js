@@ -7,6 +7,12 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { GpsTrackingService, TRACKING_STATUS } from '../services/location/gpsTrackingService.js';
 
+/**
+ * Live run tracking bound to one GpsTrackingService instance.
+ * @param {object} [options={}] Overrides for DEFAULT_TRACKING_OPTIONS; read once, on first render.
+ * @returns {object} The service snapshot plus `isTracking`, `isPaused`, `isStopped`, `isSignalLost` and the
+ *   `start`, `pause`, `resume`, `stop`, `reset` actions. Unmount clears the GPS watch and the timer.
+ */
 export function useGpsTracker(options = {}) {
   const serviceRef = useRef(null);
   if (!serviceRef.current) {

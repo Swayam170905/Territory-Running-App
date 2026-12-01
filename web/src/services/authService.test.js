@@ -12,17 +12,24 @@ import {
   googleLoginUser,
   logoutUser,
   authenticatedFetch,
+  fetchCurrentUser,
   AUTH_SESSION_KEY,
 } from './authService.js';
+import { purgeLegacySession } from './sessionStore.js';
+import { PENDING_SIGN_IN_KEY } from './googleAuth.js';
 
 describe('authService', () => {
   beforeEach(() => {
     localStorage.clear();
+    sessionStorage.clear();
+    clearStoredSession();
     vi.restoreAllMocks();
   });
 
   afterEach(() => {
     localStorage.clear();
+    sessionStorage.clear();
+    clearStoredSession();
   });
 
   describe('Validation & Normalization', () => {
@@ -57,7 +64,7 @@ describe('authService', () => {
   });
 
   describe('Session Storage', () => {
-    it('saves and retrieves valid sessions', () => {
+    it('keeps the session in memory and never writes tokens to Web Storage', () => {
       const mockSession = {
         accessToken: 'access.mock.jwt',
         refreshToken: 'refresh_mock_token_43_chars_long_string_123',
@@ -65,17 +72,24 @@ describe('authService', () => {
       };
 
       saveSession(mockSession);
-      const retrieved = getStoredSession();
-      expect(retrieved).toEqual(mockSession);
+      expect(getStoredSession()).toEqual(mockSession);
+      expect(localStorage.length).toBe(0);
+      expect(sessionStorage.length).toBe(0);
 
       clearStoredSession();
       expect(getStoredSession()).toBeNull();
     });
 
-    it('returns null and clears corrupted session data', () => {
-      localStorage.setItem(AUTH_SESSION_KEY, 'invalid-json');
+    it('ignores values that are not a session', () => {
+      saveSession({ refreshToken: 'only-refresh' });
       expect(getStoredSession()).toBeNull();
+    });
+
+    it('start-up purge deletes tokens that earlier builds left in localStorage', () => {
+      localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify({ accessToken: 'a', refreshToken: 'r', user: { id: 'u' } }));
+      purgeLegacySession();
       expect(localStorage.getItem(AUTH_SESSION_KEY)).toBeNull();
+      expect(getStoredSession()).toBeNull();
     });
   });
 
@@ -142,22 +156,63 @@ describe('authService', () => {
       expect(getStoredSession()?.user?.id).toBe('u2');
     });
 
-    it('authenticates user with Google ID token', async () => {
+    it('authenticates with a Google ID token only after the returned state matches', async () => {
+      sessionStorage.setItem(PENDING_SIGN_IN_KEY, JSON.stringify({ state: 'client-state', nonce: 'server-nonce', expiresAt: Date.now() + 60000 }));
       const mockResponse = {
         accessToken: 'access.mock.google',
         refreshToken: 'refresh.mock.google',
         user: { id: 'u3', email: 'google.runner@gmail.com', displayName: 'Google Runner' },
       };
+      const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => mockResponse });
+      vi.stubGlobal('fetch', fetchMock);
 
-      vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
-        ok: true,
-        status: 200,
-        json: async () => mockResponse,
-      }));
-
-      const session = await googleLoginUser('mock-id-token', '+919876543210');
+      const session = await googleLoginUser('mock-id-token', '+919876543210', 'client-state');
       expect(session.user.email).toBe('google.runner@gmail.com');
       expect(getStoredSession()?.user?.id).toBe('u3');
+      // The server receives its own signed nonce as `state`, never the client state.
+      expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ idToken: 'mock-id-token', state: 'server-nonce' });
+      expect(sessionStorage.getItem(PENDING_SIGN_IN_KEY)).toBeNull();
+    });
+
+    it('refuses a Google token whose state does not match, without calling the API', async () => {
+      sessionStorage.setItem(PENDING_SIGN_IN_KEY, JSON.stringify({ state: 'client-state', nonce: 'n', expiresAt: Date.now() + 60000 }));
+      const fetchMock = vi.fn();
+      vi.stubGlobal('fetch', fetchMock);
+      await expect(googleLoginUser('token', '', 'forged-state')).rejects.toMatchObject({ code: 'GOOGLE_STATE_MISMATCH' });
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(getStoredSession()).toBeNull();
+    });
+
+    it('does not invent a session when Google sign-in is not configured', async () => {
+      const fetchMock = vi.fn();
+      vi.stubGlobal('fetch', fetchMock);
+      await expect(googleLoginUser('google_preview_token', '')).rejects.toMatchObject({ code: 'GOOGLE_NOT_CONFIGURED' });
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(getStoredSession()).toBeNull();
+    });
+
+    it('does not invent a session when the API is unreachable', async () => {
+      vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
+      await expect(loginUser({ email: 'a@b.co', password: 'ValidPassword123' })).rejects.toMatchObject({ code: 'NETWORK_ERROR', status: 0 });
+      await expect(registerUser({ email: 'a@b.co', password: 'ValidPassword123', displayName: 'Runner' }))
+        .rejects.toMatchObject({ code: 'NETWORK_ERROR' });
+      expect(getStoredSession()).toBeNull();
+    });
+
+    it('surfaces retryAfter when sign-in is rate limited', async () => {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 429, headers: new Headers({ 'Retry-After': '120' }),
+        json: async () => ({ error: { code: 'RATE_LIMITED', message: 'Too many attempts. Try again later.' } }) }));
+      await expect(loginUser({ email: 'a@b.co', password: 'x' })).rejects.toMatchObject({ status: 429, code: 'RATE_LIMITED', retryAfter: 120 });
+    });
+
+    it('fetchCurrentUser reads /api/me and /api/me/profile', async () => {
+      saveSession({ accessToken: 'acc', refreshToken: 'ref', user: { id: 'u1' } });
+      const fetchMock = vi.fn(async (url) => ({ ok: true, status: 200,
+        json: async () => (url.endsWith('/api/me/profile') ? { profile: { bio: 'hi' }, regions: [{ id: 'r1' }] } : { id: 'u1' }) }));
+      vi.stubGlobal('fetch', fetchMock);
+      const result = await fetchCurrentUser();
+      expect(result).toEqual({ user: { id: 'u1' }, profile: { bio: 'hi' }, regions: [{ id: 'r1' }] });
+      expect(fetchMock.mock.calls.map(([url]) => new URL(url).pathname).sort()).toEqual(['/api/me', '/api/me/profile']);
     });
 
     it('logs out and revokes tokens', async () => {
