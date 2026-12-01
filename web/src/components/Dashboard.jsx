@@ -2,16 +2,18 @@ import { useState, useEffect } from 'react';
 import ThemeToggle from './ThemeToggle.jsx';
 import DashboardMap from './DashboardMap.jsx';
 import LocationSelectorModal from './LocationSelectorModal.jsx';
-import LiveRunTracker from './LiveRunTracker.jsx';
+import useRelease, { apiOrigin } from '../hooks/useRelease.js';
 
 export default function Dashboard({
   theme,
   onToggleTheme,
   onNavigateLanding,
+  onNavigateInstall,
   onLogout,
   user,
   profile,
 }) {
+  const { state: releaseState } = useRelease();
   const [activeTab, setActiveTab] = useState('dashboard');
   const [searchQuery, setSearchQuery] = useState('');
   const [isLocationModalOpen, setIsLocationModalOpen] = useState(false);
@@ -120,7 +122,7 @@ export default function Dashboard({
 
   const navItems = [
     { id: 'dashboard', label: 'Dashboard', icon: 'home' },
-    { id: 'run', label: 'Run & Track', icon: 'run' },
+    { id: 'run', label: 'Run & Track', icon: 'run', locked: true },
     { id: 'map', label: 'Map & Territories', icon: 'map' },
     { id: 'challenges', label: 'Challenges', icon: 'trophy' },
     { id: 'communities', label: 'Communities', icon: 'group' },
@@ -525,6 +527,21 @@ export default function Dashboard({
                 )}
               </span>
               <span className="nav-label">{item.label}</span>
+              {item.locked && (
+                <svg
+                  viewBox="0 0 24 24"
+                  width="13"
+                  height="13"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  aria-hidden="true"
+                  style={{ marginLeft: 'auto', opacity: 0.7 }}
+                >
+                  <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+                  <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                </svg>
+              )}
             </button>
           ))}
         </nav>
@@ -1089,9 +1106,189 @@ export default function Dashboard({
           </>
         )}
 
-        {/* 2. LIVE RUN TRACKER TAB */}
+        {/* 2. APP-LOCKED RUN & TRACK TAB */}
         {activeTab === 'run' && (
-          <LiveRunTracker theme={theme} onNavigateMap={() => setActiveTab('map')} />
+          <div style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            minHeight: 'calc(100vh - 180px)',
+            padding: '20px 8px',
+          }}>
+            <div style={{
+              ...tStyles.card,
+              maxWidth: 560,
+              width: '100%',
+              padding: '36px 28px',
+              textAlign: 'center',
+              border: '1px solid var(--border-highlight)',
+              background: theme === 'dark'
+                ? 'radial-gradient(circle at 50% 0%, rgba(181, 255, 20, 0.1), var(--bg-card) 65%)'
+                : 'radial-gradient(circle at 50% 0%, rgba(132, 204, 22, 0.14), var(--bg-card) 65%)',
+              boxShadow: 'var(--card-shadow)',
+            }}>
+              <div
+                aria-hidden="true"
+                style={{
+                  width: 68,
+                  height: 68,
+                  borderRadius: '50%',
+                  background: 'var(--accent-lime-bg)',
+                  border: '1px solid var(--border-highlight)',
+                  color: 'var(--accent-lime)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  margin: '0 auto 18px auto',
+                }}
+              >
+                <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+                  <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                </svg>
+              </div>
+
+              <div
+                className="font-mono"
+                style={{
+                  display: 'inline-block',
+                  fontSize: '0.72rem',
+                  fontWeight: 700,
+                  letterSpacing: '0.1em',
+                  textTransform: 'uppercase',
+                  color: 'var(--accent-lime)',
+                  background: 'var(--accent-lime-bg)',
+                  padding: '4px 12px',
+                  borderRadius: 9999,
+                  marginBottom: 14,
+                }}
+              >
+                Mobile App Exclusive
+              </div>
+
+              <h2
+                className="font-heading"
+                style={{
+                  fontSize: '1.6rem',
+                  color: 'var(--text-primary)',
+                  margin: '0 0 12px 0',
+                  lineHeight: 1.1,
+                }}
+              >
+                UNLOCK LIVE RUNS ON THE MOBILE APP
+              </h2>
+
+              <p
+                style={{
+                  color: 'var(--text-secondary)',
+                  fontSize: '0.94rem',
+                  lineHeight: 1.6,
+                  maxWidth: '46ch',
+                  margin: '0 auto 22px auto',
+                }}
+              >
+                Live GPS route tracking, instant H3 hex claims, and real-time territory battles run on your phone&rsquo;s GPS sensors. Download the Run &amp; Conquer app to hit the streets and start conquering your neighborhood!
+              </p>
+
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'center',
+                  flexWrap: 'wrap',
+                  gap: 8,
+                  marginBottom: 26,
+                }}
+              >
+                {['Real-Time GPS Route', 'Resolution-11 Hex Claims', 'Anti-Cheat Verified'].map((item) => (
+                  <span
+                    key={item}
+                    className="font-mono"
+                    style={{
+                      fontSize: '0.74rem',
+                      color: 'var(--text-secondary)',
+                      background: 'var(--bg-secondary)',
+                      border: '1px solid var(--border-subtle)',
+                      padding: '5px 10px',
+                      borderRadius: 6,
+                    }}
+                  >
+                    ✓ {item}
+                  </span>
+                ))}
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'center', flexWrap: 'wrap', gap: 10 }}>
+                {releaseState.kind === 'release' ? (
+                  <>
+                    <a
+                      href={`${apiOrigin}${releaseState.release.apkUrl}`}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 8,
+                        background: 'var(--accent-lime)',
+                        color: '#070907',
+                        border: 'none',
+                        padding: '12px 22px',
+                        borderRadius: 8,
+                        fontWeight: 800,
+                        fontSize: '0.92rem',
+                        textDecoration: 'none',
+                        boxShadow: '0 2px 12px var(--accent-lime-glow)',
+                      }}
+                    >
+                      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3" />
+                      </svg>
+                      <span>Download App (v{releaseState.release.versionName})</span>
+                    </a>
+                    <button
+                      type="button"
+                      onClick={onNavigateInstall || onNavigateLanding}
+                      style={{
+                        background: 'transparent',
+                        border: '1px solid var(--border-card)',
+                        color: 'var(--text-primary)',
+                        padding: '12px 18px',
+                        borderRadius: 8,
+                        fontWeight: 600,
+                        fontSize: '0.88rem',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Install Guide →
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={onNavigateInstall || onNavigateLanding}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 8,
+                      background: 'var(--accent-lime)',
+                      color: '#070907',
+                      border: 'none',
+                      padding: '12px 24px',
+                      borderRadius: 8,
+                      fontWeight: 800,
+                      fontSize: '0.92rem',
+                      cursor: 'pointer',
+                      boxShadow: '0 2px 12px var(--accent-lime-glow)',
+                    }}
+                  >
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2">
+                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3" />
+                    </svg>
+                    <span>Download App</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
         )}
 
         {/* 3. MAP & TERRITORIES TAB */}
