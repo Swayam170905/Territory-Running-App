@@ -1904,10 +1904,7 @@ details[open]>summary .faq-indicator::after {
    ATHLETIC HERO COMPOSITION (2-COLUMN ~45% / ~55%)
    ========================================================================== */
 .athletic-hero {
-  padding-top: 40px;
-  padding-bottom: 24px;
   position: relative;
-  overflow: hidden;
 }
 
 .hero-two-column-layout {
@@ -2037,120 +2034,6 @@ html[data-theme="light"] .hero-headline-defend .brush-highlight {
 .hero-btn-secondary:hover {
   border-color: var(--accent-lime);
   color: var(--accent-lime);
-}
-
-/* Right Column (~55% Visual Stage) */
-.hero-visual-stage {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  min-height: 540px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-/* Atmospheric smoke & subtle radial glow */
-.hero-visual-stage::before {
-  content: '';
-  position: absolute;
-  top: 10%;
-  left: 10%;
-  right: 0;
-  bottom: 10%;
-  background: radial-gradient(ellipse at 55% 50%, rgba(181, 255, 20, 0.12) 0%, rgba(18, 24, 18, 0.4) 45%, transparent 72%);
-  pointer-events: none;
-  z-index: 1;
-}
-
-html[data-theme="light"] .hero-visual-stage::before {
-  background: radial-gradient(ellipse at 55% 50%, rgba(132, 204, 22, 0.12) 0%, rgba(240, 248, 240, 0.5) 45%, transparent 72%);
-}
-
-/* Topographic contour lines background layer */
-.hero-topo-bg {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-  z-index: 2;
-}
-
-/* Tech markings and coordinates */
-.hero-tech-overlays {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  pointer-events: none;
-  z-index: 3;
-}
-
-.tech-coord-vert {
-  position: absolute;
-  left: -10px;
-  top: 40%;
-  transform: rotate(-90deg);
-  transform-origin: center;
-  font-size: 10px;
-  letter-spacing: 0.2em;
-  color: var(--text-muted);
-  opacity: 0.6;
-}
-
-.tech-crosshair {
-  position: absolute;
-  font-size: 16px;
-  color: var(--accent-lime);
-  opacity: 0.5;
-}
-
-.ch-tl {
-  top: 12px;
-  left: 12px;
-}
-
-.ch-br {
-  bottom: 12px;
-  right: 12px;
-}
-
-/* Hexagonal cluster in upper-right */
-.hero-hex-cluster {
-  position: absolute;
-  top: 20px;
-  right: 10px;
-  z-index: 4;
-  pointer-events: none;
-  filter: drop-shadow(0 0 10px var(--accent-lime-glow));
-}
-
-/* Standalone Athlete Image: seamlessly masked, no frame */
-.hero-athlete-wrap {
-  position: relative;
-  width: 100%;
-  max-width: 580px;
-  height: 520px;
-  z-index: 5;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-}
-
-.hero-athlete-img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  object-position: center bottom;
-  filter: contrast(108%) brightness(102%);
-  mask-image: radial-gradient(ellipse 90% 88% at 50% 50%, black 65%, transparent 100%);
-  -webkit-mask-image: radial-gradient(ellipse 90% 88% at 50% 50%, black 65%, transparent 100%);
-  border: none;
-  outline: none;
-  background: transparent;
 }
 
 /* Floating LIVE RUN Panel */

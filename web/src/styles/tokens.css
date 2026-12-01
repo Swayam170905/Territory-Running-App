@@ -19,25 +19,25 @@ html[data-theme="dark"] {
   color-scheme: dark;
 
   /* Theme A — Dark / Tactical Warfare */
-  --bg-primary: #070907;
-  --bg-secondary: #0e130e;
-  --bg-card: #121812;
-  --bg-card-hover: #172017;
-  --bg-card-subtle: #0d120d;
-  --bg-elevated: #182218;
+  --bg-primary: #050705;
+  --bg-secondary: #0A100B;
+  --bg-card: #0A100B;
+  --bg-card-hover: #131c14;
+  --bg-card-subtle: #080d09;
+  --bg-elevated: #121a13;
 
-  --border-subtle: #1c261c;
-  --border-card: #223022;
-  --border-highlight: rgba(181, 255, 20, 0.4);
+  --border-subtle: #182319;
+  --border-card: #1f2e20;
+  --border-highlight: rgba(182, 255, 0, 0.42);
 
   --text-primary: #ffffff;
   --text-secondary: #9ca3af;
   --text-muted: #6b7280;
 
-  --accent-lime: #b5ff14;
-  --accent-lime-hover: #c4f22c;
-  --accent-lime-glow: rgba(181, 255, 20, 0.35);
-  --accent-lime-bg: rgba(181, 255, 20, 0.12);
+  --accent-lime: #B6FF00;
+  --accent-lime-hover: #c5ff33;
+  --accent-lime-glow: rgba(182, 255, 0, 0.35);
+  --accent-lime-bg: rgba(182, 255, 0, 0.12);
 
   --accent-contested: #f59e0b;
   --accent-rival: #ef4444;
