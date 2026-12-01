@@ -4,12 +4,19 @@
  * error normalization and human-understandable messaging.
  */
 
+/** Single-shot GPS request: high accuracy, 15-second limit, never a cached fix. */
 export const GEOLOCATION_CONFIG = {
   enableHighAccuracy: true,
-  timeout: 15000,
+  timeout: 15_000,
   maximumAge: 0,
 };
 
+/** Numeric codes of the W3C GeolocationPositionError. */
+export const POSITION_ERROR = Object.freeze({ PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3 });
+
+const LOCAL_HOSTS = Object.freeze(['localhost', '127.0.0.1']);
+
+/** Normalized error codes thrown by detectCurrentPosition(). */
 export const GEOLOCATION_ERROR_CODES = {
   UNSUPPORTED: 'UNSUPPORTED',
   INSECURE_CONTEXT: 'INSECURE_CONTEXT',
@@ -20,7 +27,8 @@ export const GEOLOCATION_ERROR_CODES = {
 };
 
 /**
- * Checks if geolocation is supported in the current runtime environment.
+ * Checks for the Geolocation API.
+ * @returns {boolean} False outside a browser or when `navigator.geolocation` is missing.
  */
 export function isGeolocationSupported() {
   return (
@@ -31,8 +39,8 @@ export function isGeolocationSupported() {
 }
 
 /**
- * Checks if the current window context is secure (HTTPS or localhost).
- * Geolocation requires a secure context in modern browsers.
+ * Checks for a secure context, which browsers require for geolocation.
+ * @returns {boolean} `window.isSecureContext` when available; otherwise true for https and localhost.
  */
 export function isSecureLocationContext() {
   if (typeof window === 'undefined') return false;
@@ -42,12 +50,13 @@ export function isSecureLocationContext() {
   // Fallback check for protocol
   const protocol = window.location?.protocol;
   const hostname = window.location?.hostname;
-  return protocol === 'https:' || hostname === 'localhost' || hostname === '127.0.0.1';
+  return protocol === 'https:' || LOCAL_HOSTS.includes(hostname);
 }
 
 /**
- * Normalizes browser GeolocationPositionError or environment errors into
- * clear, understandable user-facing guidance.
+ * Turns a GeolocationPositionError or a pre-flight failure into a code and plain-English guidance.
+ * @param {{code?: number|string, message?: string}|null} error Browser error or `{ code }` from a pre-flight check.
+ * @returns {{code: string, message: string}} A GEOLOCATION_ERROR_CODES value; unknown inputs give UNKNOWN.
  */
 export function normalizeGeolocationError(error) {
   if (!error) {
@@ -74,17 +83,17 @@ export function normalizeGeolocationError(error) {
 
   // W3C GeolocationPositionError codes
   switch (error.code) {
-    case 1: // GeolocationPositionError.PERMISSION_DENIED
+    case POSITION_ERROR.PERMISSION_DENIED:
       return {
         code: GEOLOCATION_ERROR_CODES.PERMISSION_DENIED,
         message: 'Location permission was denied. Please allow location access in your browser address bar settings to detect your position.',
       };
-    case 2: // GeolocationPositionError.POSITION_UNAVAILABLE
+    case POSITION_ERROR.POSITION_UNAVAILABLE:
       return {
         code: GEOLOCATION_ERROR_CODES.POSITION_UNAVAILABLE,
         message: 'GPS location is currently unavailable. Please verify that your device has location services enabled and a clear GPS signal.',
       };
-    case 3: // GeolocationPositionError.TIMEOUT
+    case POSITION_ERROR.TIMEOUT:
       return {
         code: GEOLOCATION_ERROR_CODES.TIMEOUT,
         message: 'GPS location request timed out. Please check your signal and click "Retry Detection".',
@@ -98,11 +107,10 @@ export function normalizeGeolocationError(error) {
 }
 
 /**
- * Single-shot GPS location detection.
- * Requests location only on explicit call (never automatically on import or load).
- *
- * @param {PositionOptions} [customOptions]
- * @returns {Promise<import('./types').GpsPositionResult>}
+ * Asks the browser for one high-accuracy GPS fix (only when called, never on import or load).
+ * @param {PositionOptions} [customOptions] Overrides for GEOLOCATION_CONFIG.
+ * @returns {Promise<{coords: object, timestamp: number, source: 'gps', isVerifiedGps: true}>} Missing speed stays
+ *   null (never 0). Rejects with a normalized `{ code, message }` when unsupported, insecure, denied, unavailable or timed out.
  */
 export async function detectCurrentPosition(customOptions = {}) {
   if (!isGeolocationSupported()) {

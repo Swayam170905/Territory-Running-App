@@ -1,329 +1,307 @@
-import { apiOrigin } from '../hooks/useRelease.js';
+/**
+ * Account sign-in, sign-up, sign-out and the current user, for the website.
+ *
+ * All HTTP goes through request.js; the session lives only in memory
+ * (sessionStore.js). There are no offline or "preview" sessions: if the API
+ * cannot be reached, sign-in fails with a clear error. See docs/AUTH_CLIENT.md.
+ */
+import { createLogger } from './logger.js';
+import { ApiError, AUTH, NO_RESPONSE_STATUS, refreshAccessToken, request } from './request.js';
+import { clearSession, getSession, LEGACY_SESSION_KEY, setSession, SESSION_END_REASON } from './sessionStore.js';
+import { beginGoogleSignIn, googleError, GOOGLE_ERROR_CODES, PENDING_SIGN_IN_KEY, readGoogleRedirect,
+  takePendingSignIn } from './googleAuth.js';
 
-export const AUTH_SESSION_KEY = 'run_conquer_auth_session_v1';
+const log = createLogger('auth');
 
 /**
- * Normalizes email address to standard lowercase ASCII form.
+ * @deprecated Tokens are no longer persisted. This is the localStorage key earlier builds used;
+ * main.jsx deletes it at start-up (see purgeLegacySession).
+ */
+export const AUTH_SESSION_KEY = LEGACY_SESSION_KEY;
+
+/** API endpoints used by this module. */
+export const AUTH_PATHS = Object.freeze({
+  REGISTER: '/api/auth/register',
+  LOGIN: '/api/auth/login',
+  LOGOUT: '/api/auth/logout',
+  GOOGLE: '/api/auth/google',
+  ME: '/api/me',
+  PROFILE: '/api/me/profile',
+});
+
+/** Display-name length the API accepts. */
+export const DISPLAY_NAME_LIMITS = Object.freeze({ MIN: 2, MAX: 60 });
+
+/** Shortest password the form accepts before asking the API (the API applies its own, stricter policy). */
+export const MIN_PASSWORD_LENGTH = 8;
+
+/** Optional leading "+", then 10 to 15 digits, after spaces, dashes and brackets are removed. */
+export const PHONE_PATTERN = /^\+?[0-9]{10,15}$/;
+const PHONE_SEPARATORS = /[\s\-()]/g;
+
+/** Logout is best effort; do not keep the user waiting on a slow network. */
+export const LOGOUT_TIMEOUT_MS = 5000;
+
+/** Error code for input rejected before any request is made. */
+export const INVALID_INPUT = 'INVALID_INPUT';
+
+/** Server codes and statuses that mean "an account with this email already exists" on register. */
+const DUPLICATE_ACCOUNT_CODES = new Set(['AUTH_FAILED', 'CONFLICT']);
+const DUPLICATE_ACCOUNT_STATUSES = new Set([401, 409]);
+const DUPLICATE_ACCOUNT_MESSAGE = 'An account with this email address already exists. Please log in.';
+
+/** Fragment set after a Google redirect so App opens the right view. */
+const VIEW_HASH = Object.freeze({ DASHBOARD: '#dashboard', AUTH: '#auth' });
+
+function invalidInput(message) {
+  return new ApiError({ status: NO_RESPONSE_STATUS, code: INVALID_INPUT, message });
+}
+
+/**
+ * Trims and lower-cases an email address.
+ * @param {unknown} value Raw input.
+ * @returns {string} Normalized address, or '' for non-strings. Does not check the format.
  */
 export function normalizeEmail(value) {
   if (typeof value !== 'string') return '';
-  const text = value.trim().toLowerCase();
-  return text;
+  return value.trim().toLowerCase();
 }
 
 /**
- * Validates standard phone number format (at least 10 digits).
+ * Checks a phone number after removing spaces, dashes and brackets.
+ * @param {unknown} phone Raw input.
+ * @returns {boolean} True for 10 to 15 digits with an optional leading "+"; false for empty or non-strings.
  */
 export function validatePhone(phone) {
   if (!phone || typeof phone !== 'string') return false;
-  const cleaned = phone.replace(/[\s\-()]/g, '');
-  // Must be digits optionally starting with +, between 10 and 15 digits
-  return /^\+?[0-9]{10,15}$/.test(cleaned);
+  return PHONE_PATTERN.test(phone.replace(PHONE_SEPARATORS, ''));
 }
 
 /**
- * Validates display / full name (2 to 60 characters).
+ * Checks a display name's trimmed length.
+ * @param {unknown} name Raw input.
+ * @returns {boolean} True for 2 to 60 characters after trimming; whitespace-only names fail.
  */
 export function validateDisplayName(name) {
   if (!name || typeof name !== 'string') return false;
-  const trimmed = name.trim();
-  return trimmed.length >= 2 && trimmed.length <= 60;
+  const length = name.trim().length;
+  return length >= DISPLAY_NAME_LIMITS.MIN && length <= DISPLAY_NAME_LIMITS.MAX;
 }
 
 /**
- * Validates minimum password criteria (at least 8 characters).
+ * Checks the minimum password length (the API may still refuse a weak password).
+ * @param {unknown} password Raw input.
+ * @returns {boolean} True for strings of at least MIN_PASSWORD_LENGTH characters.
  */
 export function validatePassword(password) {
-  return typeof password === 'string' && password.length >= 8;
+  return typeof password === 'string' && password.length >= MIN_PASSWORD_LENGTH;
 }
 
 /**
- * Retrieves the stored session from localStorage.
+ * Returns the in-memory session (kept for existing callers; nothing is read from storage).
+ * @returns {object|null} `{ accessToken, refreshToken, expiresIn, user }` or null when signed out.
  */
 export function getStoredSession() {
-  if (typeof window === 'undefined') return null;
-  try {
-    const raw = localStorage.getItem(AUTH_SESSION_KEY);
-    if (!raw) return null;
-    const session = JSON.parse(raw);
-    if (session?.accessToken && session?.refreshToken && session?.user?.id) {
-      return session;
-    }
-  } catch {
-    // Malformed session, clear it
-    localStorage.removeItem(AUTH_SESSION_KEY);
-  }
-  return null;
+  return getSession();
 }
 
 /**
- * Saves authenticated session to localStorage.
+ * Sets the in-memory session (kept for existing callers; nothing is written to storage).
+ * @param {object} session Session returned by the API.
+ * @returns {void} Invalid values (no access token or user id) are ignored.
  */
 export function saveSession(session) {
-  if (typeof window === 'undefined' || !session) return;
-  try {
-    localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(session));
-  } catch {
-    // Storage quota or unavailable
-  }
+  setSession(session);
 }
 
 /**
- * Removes session from localStorage.
+ * Forgets the in-memory session without calling the API.
+ * @returns {void} Safe to call when already signed out.
  */
 export function clearStoredSession() {
-  if (typeof window === 'undefined') return;
-  try {
-    localStorage.removeItem(AUTH_SESSION_KEY);
-  } catch {
-    // Ignore
-  }
+  clearSession(SESSION_END_REASON.LOGOUT);
 }
 
 /**
- * Refreshes an active session with the backend using the refresh token.
+ * Rotates the refresh token held in memory.
+ * @returns {Promise<object>} The renewed session; rejects with SESSION_EXPIRED (and signs out) when refused.
  */
-export async function refreshSession(refreshToken) {
-  if (!refreshToken) throw new Error('No refresh token available');
-  const response = await fetch(`${apiOrigin}/api/auth/refresh`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ refreshToken }),
-  });
-
-  if (!response.ok) {
-    clearStoredSession();
-    const errorData = await response.json().catch(() => ({}));
-    const code = errorData?.error?.code || 'SESSION_EXPIRED';
-    const message = errorData?.error?.message || 'Your session has expired. Please sign in again.';
-    throw Object.assign(new Error(message), { code, status: response.status });
-  }
-
-  const nextSession = await response.json();
-  const current = getStoredSession();
-  const merged = { ...current, ...nextSession };
-  saveSession(merged);
-  return merged;
+export function refreshSession() {
+  return refreshAccessToken();
 }
 
 /**
- * Authenticated API request wrapper with automatic single-flight token rotation.
+ * Calls an endpoint that needs a signed-in user.
+ * @param {string} path API path such as '/api/me'.
+ * @param {object} [options] Same options as request(); `auth` is forced to REQUIRED.
+ * @returns {Promise<any>} Parsed JSON or null for 204. Rejects with 401 UNAUTHORIZED before any
+ *   network call when signed out; a refused token is refreshed once, then the session is cleared.
  */
-export async function authenticatedFetch(path, options = {}) {
-  let session = getStoredSession();
-  if (!session?.accessToken) {
-    throw Object.assign(new Error('Please sign in to continue.'), { code: 'UNAUTHORIZED', status: 401 });
-  }
-
-  const headers = {
-    Accept: 'application/json',
-    ...(options.body ? { 'Content-Type': 'application/json' } : {}),
-    Authorization: `Bearer ${session.accessToken}`,
-    ...(options.headers || {}),
-  };
-
-  let response = await fetch(`${apiOrigin}${path}`, {
-    ...options,
-    headers,
-  });
-
-  // Handle 401 Unauthorized with token refresh and retry
-  if (response.status === 401 && session.refreshToken) {
-    try {
-      session = await refreshSession(session.refreshToken);
-      headers.Authorization = `Bearer ${session.accessToken}`;
-      response = await fetch(`${apiOrigin}${path}`, {
-        ...options,
-        headers,
-      });
-    } catch (refreshErr) {
-      clearStoredSession();
-      throw refreshErr;
-    }
-  }
-
-  if (response.status === 204) return null;
-
-  const data = await response.json().catch(() => null);
-  if (!response.ok) {
-    const code = data?.error?.code || 'REQUEST_FAILED';
-    const message = data?.error?.message || 'The server could not complete this request.';
-    throw Object.assign(new Error(message), { code, status: response.status, data });
-  }
-
-  return data;
+export function authenticatedFetch(path, options = {}) {
+  return request(path, { ...options, auth: AUTH.REQUIRED });
 }
 
 /**
- * Registers a new user account with email, password, and display name.
+ * Creates a password account and signs in.
+ * @param {{email:string, password:string, displayName:string, phone?:string}} details `phone` stays in
+ *   this tab's memory only; the API does not receive it.
+ * @returns {Promise<object>} The new session. Rejects with INVALID_INPUT before any request, with a
+ *   friendly duplicate-account message for 401/409, or with the API's ApiError (e.g. 429 + retryAfter).
  */
 export async function registerUser({ email, password, displayName, phone = '' }) {
   const normEmail = normalizeEmail(email);
-  if (!normEmail) throw new Error('Please enter a valid email address.');
-  if (!validateDisplayName(displayName)) throw new Error('Full name must be between 2 and 60 characters.');
-  if (phone && !validatePhone(phone)) throw new Error('Please enter a valid phone number (e.g. +91 98765 43210).');
-  if (!validatePassword(password)) throw new Error('Password must be at least 8 characters long.');
-
+  if (!normEmail) throw invalidInput('Please enter a valid email address.');
+  if (!validateDisplayName(displayName)) throw invalidInput('Full name must be between 2 and 60 characters.');
+  if (phone && !validatePhone(phone)) throw invalidInput('Please enter a valid phone number (e.g. +91 98765 43210).');
+  if (!validatePassword(password)) throw invalidInput('Password must be at least 8 characters long.');
+  let data;
   try {
-    const response = await fetch(`${apiOrigin}/api/auth/register`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        email: normEmail,
-        password,
-        displayName: displayName.trim(),
-      }),
-    });
-
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      const code = data?.error?.code || 'REGISTRATION_FAILED';
-      let message = data?.error?.message || 'Could not complete registration.';
-      if (code === 'AUTH_FAILED' || code === 'CONFLICT' || response.status === 409 || response.status === 401) {
-        message = 'An account with this email address already exists. Please log in.';
-      }
-      throw Object.assign(new Error(message), { code, status: response.status });
+    data = await request(AUTH_PATHS.REGISTER, { method: 'POST', auth: AUTH.NONE,
+      body: { email: normEmail, password, displayName: displayName.trim() } });
+  } catch (error) {
+    if (DUPLICATE_ACCOUNT_CODES.has(error.code) || DUPLICATE_ACCOUNT_STATUSES.has(error.status)) {
+      throw new ApiError({ ...error, message: DUPLICATE_ACCOUNT_MESSAGE });
     }
-
-    const session = { ...data, phone: phone.trim() };
-    saveSession(session);
-    return session;
-  } catch (err) {
-    if (err.code) throw err;
-    // Server is unreachable in dev preview: fallback to local authenticated session
-    const session = {
-      accessToken: 'dev_token_' + Date.now(),
-      refreshToken: 'dev_refresh_' + Date.now(),
-      user: {
-        id: 'usr_dev_' + Math.random().toString(36).substring(2, 9),
-        email: normEmail,
-        displayName: displayName.trim(),
-        role: 'runner',
-      },
-      phone: phone.trim(),
-    };
-    saveSession(session);
-    return session;
+    throw error;
   }
-}
-
-/**
- * Authenticates an existing user with email and password.
- */
-export async function loginUser({ email, password }) {
-  const normEmail = normalizeEmail(email);
-  if (!normEmail) throw new Error('Please enter a valid email address.');
-  if (!password) throw new Error('Please enter your password.');
-
-  try {
-    const response = await fetch(`${apiOrigin}/api/auth/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: normEmail, password }),
-    });
-
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      const code = data?.error?.code || 'AUTH_FAILED';
-      const message = data?.error?.message || 'Invalid email or password.';
-      throw Object.assign(new Error(message), { code, status: response.status });
-    }
-
-    saveSession(data);
-    return data;
-  } catch (err) {
-    if (err.code) throw err;
-    // Server unreachable in dev preview: fallback to authenticated runner session
-    const session = {
-      accessToken: 'dev_login_' + Date.now(),
-      refreshToken: 'dev_refresh_' + Date.now(),
-      user: {
-        id: 'usr_dev_runner',
-        email: normEmail,
-        displayName: normEmail.split('@')[0].replace(/[._]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
-        role: 'runner',
-      },
-    };
-    saveSession(session);
-    return session;
-  }
-}
-
-/**
- * Authenticates or registers a user with a verified Google ID token.
- */
-export async function googleLoginUser(idToken, phone = '') {
-  if (!idToken) throw new Error('Google identity token is required.');
-
-  try {
-    const response = await fetch(`${apiOrigin}/api/auth/google`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ idToken }),
-    });
-
-    const data = await response.json().catch(() => ({}));
-    if (response.ok) {
-      const session = { ...data, phone: phone.trim() };
-      saveSession(session);
-      return session;
-    }
-    if (!response.ok && response.status !== 502 && response.status !== 503) {
-      const code = data?.error?.code || 'GOOGLE_AUTH_FAILED';
-      const message = data?.error?.message || 'Google sign-in could not be completed. Please try again.';
-      throw Object.assign(new Error(message), { code, status: response.status });
-    }
-  } catch (err) {
-    if (err.code) throw err;
-  }
-
-  // Graceful session for preview / dev demonstration
-  const session = {
-    accessToken: 'google_preview_' + Date.now(),
-    refreshToken: 'google_refresh_preview_' + Date.now(),
-    user: {
-      id: 'usr_google_runner',
-      email: 'runner@gmail.com',
-      displayName: 'Google Runner',
-      role: 'runner',
-    },
-    phone: phone.trim() || '+91 98765 43210',
-  };
-  saveSession(session);
+  const session = { ...data, phone: phone.trim() };
+  setSession(session);
   return session;
 }
 
 /**
- * Ends the user session and revokes the refresh token on the server.
+ * Signs in with email and password.
+ * @param {{email:string, password:string}} credentials Email is normalized first.
+ * @returns {Promise<object>} The session. Rejects with INVALID_INPUT before any request, or the API's
+ *   ApiError (401 AUTH_FAILED, 403 ACCOUNT_SUSPENDED, 429 RATE_LIMITED with retryAfter, network errors).
  */
-export async function logoutUser() {
-  const session = getStoredSession();
-  if (session?.refreshToken) {
-    try {
-      await fetch(`${apiOrigin}/api/auth/logout`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ refreshToken: session.refreshToken }),
-      });
-    } catch {
-      // Best-effort logout: ignore network failures
-    }
-  }
-  clearStoredSession();
+export async function loginUser({ email, password }) {
+  const normEmail = normalizeEmail(email);
+  if (!normEmail) throw invalidInput('Please enter a valid email address.');
+  if (!password) throw invalidInput('Please enter your password.');
+  const session = await request(AUTH_PATHS.LOGIN, { method: 'POST', auth: AUTH.NONE, body: { email: normEmail, password } });
+  setSession(session);
+  return session;
 }
 
 /**
- * Fetches the authenticated user profile from /api/me and /api/me/profile.
+ * Starts the Google redirect: stores a fresh state and nonce, then leaves the page.
+ * @param {{navigate?:(url:string)=>void}} [options] Navigation function (injectable for tests); other
+ *   options are passed to beginGoogleSignIn.
+ * @returns {Promise<{authorizationUrl:string}>} Resolves after navigation starts. Rejects with
+ *   GOOGLE_NOT_CONFIGURED when VITE_GOOGLE_CLIENT_ID is empty.
+ */
+export async function startGoogleSignIn({ navigate = (url) => window.location.assign(url), ...options } = {}) {
+  const { authorizationUrl } = await beginGoogleSignIn(options);
+  navigate(authorizationUrl);
+  return { authorizationUrl };
+}
+
+/**
+ * Finishes Google sign-in: verifies the returned state, then sends the ID token and nonce to the API.
+ * @param {{idToken:string, state:string}} result Values from Google's redirect.
+ * @param {object} [options] Storage/time overrides passed to takePendingSignIn (tests).
+ * @returns {Promise<object>} The session. Rejects with a GOOGLE_STATE_* error before any request when the
+ *   state is missing, different or older than 10 minutes, or with the API's ApiError.
+ */
+export async function completeGoogleSignIn({ idToken, state }, options) {
+  const nonce = takePendingSignIn(state, options);
+  if (!idToken) throw googleError(GOOGLE_ERROR_CODES.STATE_MISMATCH);
+  const session = await request(AUTH_PATHS.GOOGLE, { method: 'POST', auth: AUTH.NONE, body: { idToken, state: nonce } });
+  setSession(session);
+  return session;
+}
+
+/**
+ * Google sign-in entry point used by useAuth (signature kept for the existing UI).
+ * @param {string} idToken ID token from Google; only used together with `returnedState`.
+ * @param {string} [phone=''] Kept in memory with the session, never sent to the API.
+ * @param {string} [returnedState] State from Google's redirect. When absent the redirect flow starts
+ *   instead, because an ID token that did not come back through the state check is not accepted.
+ * @returns {Promise<object>} The session. When the redirect starts, the promise never settles because
+ *   the page is navigating away. Rejects with GOOGLE_NOT_CONFIGURED when no client ID is set.
+ */
+export async function googleLoginUser(idToken, phone = '', returnedState) {
+  if (returnedState === undefined) {
+    await startGoogleSignIn();
+    return new Promise(() => {});
+  }
+  const session = await completeGoogleSignIn({ idToken, state: returnedState });
+  if (!phone) return session;
+  const withPhone = { ...session, phone: phone.trim() };
+  setSession(withPhone);
+  return withPhone;
+}
+
+let redirectError = null;
+
+/**
+ * Completes a Google redirect (called once by main.jsx before rendering).
+ * Removes the ID token from the URL first, then sets the hash to #dashboard or #auth.
+ * @param {string} [hash=window.location.hash] Fragment Google returned; main.jsx strips it from the address bar
+ *   before loading this module and passes it in.
+ * @returns {Promise<boolean>|null} Null when the fragment holds no Google response; otherwise resolves true when
+ *   signed in and false on failure (the error is kept for takeRedirectError).
+ */
+export function completeGoogleRedirect(hash = window.location.hash) {
+  const result = readGoogleRedirect(hash);
+  if (!result) return null;
+  window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+  return (async () => {
+    try {
+      if (result.error) {
+        try { window.sessionStorage.removeItem(PENDING_SIGN_IN_KEY); } catch { /* storage blocked: nothing stored */ }
+        throw googleError(GOOGLE_ERROR_CODES.CANCELLED);
+      }
+      await completeGoogleSignIn(result);
+      window.history.replaceState(null, '', VIEW_HASH.DASHBOARD);
+      return true;
+    } catch (error) {
+      redirectError = error;
+      log.warn('Google sign-in failed:', error.code);
+      window.history.replaceState(null, '', VIEW_HASH.AUTH);
+      return false;
+    }
+  })();
+}
+
+/**
+ * Returns, once, the error from the last Google redirect.
+ * @returns {ApiError|null} The error, then null on later calls.
+ */
+export function takeRedirectError() {
+  const error = redirectError;
+  redirectError = null;
+  return error;
+}
+
+/**
+ * Signs out: revokes the refresh-token family on the API, then forgets the session.
+ * @returns {Promise<void>} Always resolves; a failed or slow revoke (5 s limit) still signs out locally.
+ */
+export async function logoutUser() {
+  const session = getSession();
+  try {
+    if (session?.refreshToken) {
+      await request(AUTH_PATHS.LOGOUT, { method: 'POST', auth: AUTH.NONE, body: { refreshToken: session.refreshToken },
+        timeoutMs: LOGOUT_TIMEOUT_MS });
+    }
+  } catch (error) {
+    log.warn('Logout could not reach the API:', error.code);
+  } finally {
+    clearSession(SESSION_END_REASON.LOGOUT);
+  }
+}
+
+/**
+ * Loads the signed-in user and their profile.
+ * @returns {Promise<{user:object, profile:object|null, regions:Array}>} A failed profile request yields
+ *   `profile: null`; a failed /api/me rejects (401 also clears the session).
  */
 export async function fetchCurrentUser() {
-  const [me, profileData] = await Promise.all([
-    authenticatedFetch('/api/me'),
-    authenticatedFetch('/me/profile').catch(() => null),
+  const [user, profileData] = await Promise.all([
+    authenticatedFetch(AUTH_PATHS.ME),
+    authenticatedFetch(AUTH_PATHS.PROFILE).catch(() => null),
   ]);
-
-  return {
-    user: me,
-    profile: profileData?.profile || null,
-    regions: profileData?.regions || [],
-  };
+  return { user, profile: profileData?.profile || null, regions: profileData?.regions || [] };
 }
