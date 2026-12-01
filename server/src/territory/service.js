@@ -1,7 +1,8 @@
 'use strict';
+const {HTTP_STATUS}=require('../http/status');
 const h3=require('h3-js');
 const {Prisma}=require('@prisma/client');
-const {currentAccount,publicError}=require('../profile/common');
+const {currentAccount,publicError,TX_TIMEOUT_MS}=require('../profile/common');
 const {canView,homeCentre,inHomeArea}=require('../profile/privacy');
 const {coveringRanges}=require('./bbox');
 const {toCell,toIndex}=require('./cells');
@@ -10,12 +11,17 @@ const {planRoute,PlanError}=require('./plan');
 const {databaseNow}=require('../auth/session-core');
 const MAX_SPAN_DEG=0.1,MAX_MAP_CELLS=5000,LIVE_LOOKBACK_MS=6*3600000,RUN_MAX_MS=86400000;
 const fail=(status,code,message)=>{throw publicError(status,code,message);};
+/**
+ * Map reads (cells in a bounding box, my territory, cell detail), route planning and restricted zones.
+ * @param {{prisma:object}} deps Dependencies.
+ * @returns {object} Service; boxes larger than MAX_SPAN_DEG or MAX_MAP_CELLS are refused with 400.
+ */
 function createTerritoryService({prisma}){
-  const read=(req,task)=>prisma.$transaction(async tx=>task(tx,await currentAccount(tx,req)),{timeout:20000});
+  const read=(actor,task)=>prisma.$transaction(async tx=>task(tx,await currentAccount(tx,actor)),{timeout:TX_TIMEOUT_MS});
   // Counts are derived from hex_ownership at read time; no counter is stored.
-  const mine=(req,input)=>read(req,async(tx,user)=>{
+  const mine=(actor,input)=>read(actor,async(tx,user)=>{
     let cursor=null;
-    if(input.cursor){try{const raw=JSON.parse(Buffer.from(input.cursor,'base64url').toString('utf8'));cursor={h3:BigInt(raw.h3)};}catch{fail(400,'INVALID_CURSOR','Refresh your territory and try again.');}}
+    if(input.cursor){try{const raw=JSON.parse(Buffer.from(input.cursor,'base64url').toString('utf8'));cursor={h3:BigInt(raw.h3)};}catch{fail(HTTP_STATUS.BAD_REQUEST,'INVALID_CURSOR','Refresh your territory and try again.');}}
     // Paged by h3_index: claimed_at has microsecond precision that a JSON cursor would truncate.
     const where={ownerId:user.id,...(cursor?{h3Index:{lt:cursor.h3}}:{})};
     const [count,rows]=await Promise.all([tx.hexOwnership.count({where:{ownerId:user.id}}),
@@ -25,8 +31,8 @@ function createTerritoryService({prisma}){
       nextCursor:rows.length>input.limit?Buffer.from(JSON.stringify({h3:last.h3Index.toString()})).toString('base64url'):null};
   });
   const inBox=(h,box)=>{const [lat,lng]=h3.cellToLatLng(h);return lat>=box.minLat&&lat<=box.maxLat&&lng>=box.minLng&&lng<=box.maxLng;};
-  const map=(req,box)=>read(req,async(tx,user)=>{
-    if(box.minLat>=box.maxLat||box.minLng>=box.maxLng||box.maxLat-box.minLat>MAX_SPAN_DEG||box.maxLng-box.minLng>MAX_SPAN_DEG)fail(400,'INVALID_BOUNDS','Zoom in: the map area is too large.');
+  const map=(actor,box)=>read(actor,async(tx,user)=>{
+    if(box.minLat>=box.maxLat||box.minLng>=box.maxLng||box.maxLat-box.minLat>MAX_SPAN_DEG||box.maxLng-box.minLng>MAX_SPAN_DEG)fail(HTTP_STATUS.BAD_REQUEST,'INVALID_BOUNDS','Zoom in: the map area is too large.');
     const ranges=coveringRanges(box),clauses=ranges.map(r=>Prisma.sql`(h.h3_index BETWEEN ${r.min.toString()}::bigint AND ${r.max.toString()}::bigint)`);
     const rows=await tx.$queryRaw`
       SELECT h.h3_index::text AS h3, h.owner_id::text AS owner_id, h.claimed_at, h.cooldown_until, u.display_name, u.deletion_at, u.suspended_at,
@@ -53,9 +59,9 @@ function createTerritoryService({prisma}){
       WHERE rz.active AND (${Prisma.join(ranges.map(r=>Prisma.sql`(z.h3_index BETWEEN ${r.min.toString()}::bigint AND ${r.max.toString()}::bigint)`),' OR ')}) LIMIT ${MAX_MAP_CELLS}`;
     return {hexes,truncated,restricted:zoneRows.map(r=>BigInt(r.h3).toString(16)).filter(c=>inBox(c,box))};
   });
-  const claim=(req,runId)=>read(req,async(tx,user)=>{
+  const claim=(actor,runId)=>read(actor,async(tx,user)=>{
     const run=await tx.run.findFirst({where:{id:runId,userId:user.id,deletedAt:null},select:{id:true,status:true,distanceM:true,runSignals:true}});
-    if(!run)fail(404,'NOT_FOUND','This run was not found.');
+    if(!run)fail(HTTP_STATUS.NOT_FOUND,'NOT_FOUND','This run was not found.');
     const grouped=await tx.runHex.groupBy({by:['outcome'],where:{runId},_count:{_all:true}}),count=o=>grouped.find(g=>g.outcome===o)?._count._all||0;
     const [fromOthers]=await tx.$queryRaw`SELECT count(*)::int AS n FROM run_hexes WHERE run_id=${runId}::uuid AND outcome='CAPTURED' AND prev_owner_id IS NOT NULL AND prev_owner_id<>${user.id}::uuid`;
     // "Lost": cells this run took that someone else holds now (derived, never stored).
@@ -70,9 +76,9 @@ function createTerritoryService({prisma}){
   // Cells other runners captured from me since `since` (capped at 6 h back). Counts and a region name only:
   // never who took them. The run window bound lets the partial VALID index on runs.started_at do the work
   // (run_hexes has no prev_owner_id index and the schema is frozen). Polled by the Run screen while recording.
-  const liveLosses=(req,{since})=>read(req,async(tx,user)=>{
+  const liveLosses=(actor,{since})=>read(actor,async(tx,user)=>{
     const now=await databaseNow(tx);
-    if(+since>+now+60000)fail(400,'INVALID_INPUT','Check the supplied time.');
+    if(+since>+now+60000)fail(HTTP_STATUS.BAD_REQUEST,'INVALID_INPUT','Check the supplied time.');
     const from=new Date(Math.max(+since,+now-LIVE_LOOKBACK_MS));
     const [row]=await tx.$queryRaw`
       SELECT count(*)::int AS lost, max(rh.created_at) AS latest, min(rh.h3_index)::text AS cell
@@ -86,9 +92,9 @@ function createTerritoryService({prisma}){
   });
   // Straight-line planner: the ordered cell chain plus whether each cell is yours, another runner's, free or
   // restricted right now (owners are never named; the map already shows the same status to any runner).
-  const routePlan=(req,input)=>read(req,async(tx,user)=>{
+  const routePlan=(actor,input)=>read(actor,async(tx,user)=>{
     let route;
-    try{route=planRoute(input.waypoints);}catch(e){if(e instanceof PlanError)fail(400,e.code,e.message);throw e;}
+    try{route=planRoute(input.waypoints);}catch(e){if(e instanceof PlanError)fail(HTTP_STATUS.BAD_REQUEST,e.code,e.message);throw e;}
     const ids=route.cells.map(c=>toIndex(c).toString()),status=new Map();
     for(let i=0;i<ids.length;i+=1000){
       const chunk=ids.slice(i,i+1000);

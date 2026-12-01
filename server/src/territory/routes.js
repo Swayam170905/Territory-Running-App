@@ -1,32 +1,47 @@
 'use strict';
 const express=require('express');
 const {z}=require('zod');
-const {rateLimit}=require('express-rate-limit');
 const {requireAuth}=require('../auth/middleware');
 const {createTerritoryService}=require('./service');
-const num=min=>z.coerce.number().finite().min(min).max(-min);
-const mineQuery=z.strictObject({limit:z.coerce.number().int().min(1).max(200).default(100),cursor:z.string().max(200).optional()});
-const boxQuery=z.strictObject({minLat:num(-90),minLng:num(-180),maxLat:num(-90),maxLng:num(-180)});
+const {MAX_WAYPOINTS}=require('./plan');
+const {asyncHandler}=require('../http/async-handler');
+const {validate}=require('../http/validate');
+const {perUserLimiter}=require('../http/rate-limit');
+const {noStore}=require('../http/middleware');
+const {actorFrom}=require('../http/actor');
+
+const MAP_INPUT_MESSAGE='Check the supplied map details.';
+const MAX_LATITUDE=90,MAX_LONGITUDE=180;
+/** Web Mercator cannot draw beyond ±85°, so planned waypoints stay inside it. */
+const MAX_PLAN_LATITUDE=85;
+const MINE_PAGE={DEFAULT:100,MAX:200};
+const MAX_CURSOR_LENGTH=200;
+const MIN_WAYPOINTS=2;
+
+const symmetric=limit=>z.coerce.number().finite().min(-limit).max(limit);
+const mineQuery=z.strictObject({limit:z.coerce.number().int().min(1).max(MINE_PAGE.MAX).default(MINE_PAGE.DEFAULT),cursor:z.string().max(MAX_CURSOR_LENGTH).optional()});
+const boxQuery=z.strictObject({minLat:symmetric(MAX_LATITUDE),minLng:symmetric(MAX_LONGITUDE),maxLat:symmetric(MAX_LATITUDE),maxLng:symmetric(MAX_LONGITUDE)});
 const liveQuery=z.strictObject({since:z.iso.datetime({offset:true}).transform(v=>new Date(v))});
-const waypoint=z.strictObject({lat:z.number().finite().min(-85).max(85),lng:z.number().finite().min(-180).max(180)}).refine(p=>p.lat!==0||p.lng!==0);
-const planBody=z.strictObject({waypoints:z.array(waypoint).min(2).max(25)});
+const waypoint=z.strictObject({lat:z.number().finite().min(-MAX_PLAN_LATITUDE).max(MAX_PLAN_LATITUDE),lng:z.number().finite().min(-MAX_LONGITUDE).max(MAX_LONGITUDE)}).refine(p=>p.lat!==0||p.lng!==0);
+const planBody=z.strictObject({waypoints:z.array(waypoint).min(MIN_WAYPOINTS).max(MAX_WAYPOINTS)});
+const empty=z.strictObject({});
+
+/**
+ * Territory routes (mounted at /api/territory): my cells, the map viewport,
+ * live losses while running and the straight-line route planner.
+ * @param {{prisma:object,config:object,clock:()=>Date}} deps Dependencies.
+ * @returns {{router:import('express').Router,service:object}} Router and service.
+ */
 function createTerritoryRouter({prisma,config,clock}){
   const router=express.Router(),service=createTerritoryService({prisma});
   router.use(requireAuth({prisma,config,clock}));
-  router.use((_req,res,next)=>{res.set('Cache-Control','no-store');next();});
-  const limit=(label,max)=>rateLimit({windowMs:15*60000,limit:max,standardHeaders:'draft-8',legacyHeaders:false,keyGenerator:req=>`${label}:${req.authUser.id}`,
-    handler:(_req,res)=>res.status(429).json({error:{code:'RATE_LIMITED',message:'Too many requests. Please try again later.'}})});
-  const fail=res=>res.status(400).json({error:{code:'INVALID_INPUT',message:'Check the supplied map details.'}});
-  const parse=(schema,value,res)=>{const r=schema.safeParse(value??{});if(!r.success){fail(res);return null;}return r.data;};
-  const wrap=fn=>async(req,res,next)=>{try{await fn(req,res);}catch(e){next(e);}};
-  const json=express.json({limit:'8kb',strict:true,inflate:false});
-  router.get('/me',async(req,res)=>{const q=parse(mineQuery,req.query,res);if(q)res.json(await service.mine(req,q));});
-  router.get('/hexes',async(req,res)=>{const q=parse(boxQuery,req.query,res);if(q)res.json(await service.map(req,q));});
-  router.get('/live-losses',limit('live',config.featureReadLimit),wrap(async(req,res)=>{const q=parse(liveQuery,req.query,res);if(q)res.json(await service.liveLosses(req,q));}));
-  router.post('/route-plan',limit('plan',config.routePlanLimit),json,wrap(async(req,res)=>{
-    if(parse(z.strictObject({}),req.query,res)===null)return;
-    const b=parse(planBody,req.body,res);if(b)res.json(await service.routePlan(req,b));
-  }));
+  router.use(noStore);
+  const check=(schema,source)=>validate(schema,source,{message:MAP_INPUT_MESSAGE});
+  router.get('/me',check(mineQuery,'query'),asyncHandler(async(req,res)=>res.json(await service.mine(actorFrom(req),req.queryInput))));
+  router.get('/hexes',check(boxQuery,'query'),asyncHandler(async(req,res)=>res.json(await service.map(actorFrom(req),req.queryInput))));
+  router.get('/live-losses',perUserLimiter('live',config.featureReadLimit),check(liveQuery,'query'),asyncHandler(async(req,res)=>res.json(await service.liveLosses(actorFrom(req),req.queryInput))));
+  router.post('/route-plan',perUserLimiter('plan',config.routePlanLimit),check(empty,'query'),check(planBody,'body'),asyncHandler(async(req,res)=>res.json(await service.routePlan(actorFrom(req),req.bodyInput))));
   return {router,service};
 }
-module.exports={createTerritoryRouter};
+// Schemas are exported for the API documentation generator (scripts/api-docs.js).
+module.exports={createTerritoryRouter,schemas:{mineQuery,boxQuery,liveQuery,planBody,empty}};

@@ -9,6 +9,11 @@
 //   followed        {followerId, followeeId}              - instant follow of a PUBLIC profile
 const noop=async()=>{};
 const names=['kudosGiven','commentAdded','followRequested','followAccepted','followed'];
+/**
+ * Social side-effect hooks (kudos, comments, follows) with async no-op defaults, so the notification module can plug in without a dependency cycle.
+ * @param {object} [overrides] Hook functions by name.
+ * @returns {object} Hooks object with every name in HOOK_NAMES.
+ */
 function createSocialHooks(overrides={}){
   return Object.fromEntries(names.map(name=>[name,overrides[name]||noop]));
 }

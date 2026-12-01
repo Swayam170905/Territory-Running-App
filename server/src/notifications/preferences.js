@@ -1,6 +1,7 @@
 'use strict';
+const {HTTP_STATUS}=require('../http/status');
 const { z } = require('zod');
-const { currentAccount, publicError } = require('../profile/common');
+const { currentAccount, publicError, TX_TIMEOUT_MS } = require('../profile/common');
 
 const TYPES = ['hexLost', 'kudos', 'comment', 'follower', 'team', 'challenge', 'goal', 'season'];
 const DEFAULTS = { pushEnabled: true, hexLost: true, kudos: true, comment: true, follower: true, team: true, challenge: true, goal: true, season: true,
@@ -15,6 +16,12 @@ const patchSchema = z.strictObject({
 const dto = (row) => ({ ...DEFAULTS, ...(row ? Object.fromEntries(Object.keys(DEFAULTS).map((k) => [k, row[k]])) : {}) });
 
 // True when `now` falls inside the user's quiet window (their local clock = UTC + utcOffsetMin). Wraps midnight.
+/**
+ * Whether a time falls in the user's quiet hours (window may cross midnight).
+ * @param {object} prefs Preferences with quietStart/quietEnd minutes and tzOffsetMin.
+ * @param {Date} now Time.
+ * @returns {boolean} False when quiet hours are unset.
+ */
 function inQuietHours(prefs, now) {
   const { quietStartMin: start, quietEndMin: end } = prefs || {};
   if (start == null || end == null) return false;
@@ -22,15 +29,20 @@ function inQuietHours(prefs, now) {
   return start < end ? local >= start && local < end : local >= start || local < end;
 }
 
+/**
+ * Notification preferences read/patch.
+ * @param {{prisma:object}} deps Dependencies.
+ * @returns {{get:Function,patch:Function}} Service.
+ */
 function createPreferenceService({ prisma }) {
-  const tx = (req, task) => prisma.$transaction(async (t) => task(t, await currentAccount(t, req)), { timeout: 20000 });
-  const get = (req) => tx(req, async (t, user) => dto(await t.notificationPreference.findUnique({ where: { userId: user.id } })));
-  const patch = (req, input) => tx(req, async (t, user) => {
+  const tx = (actor, task) => prisma.$transaction(async (t) => task(t, await currentAccount(t, actor)), { timeout: TX_TIMEOUT_MS });
+  const get = (actor) => tx(actor, async (t, user) => dto(await t.notificationPreference.findUnique({ where: { userId: user.id } })));
+  const patch = (actor, input) => tx(actor, async (t, user) => {
     const current = dto(await t.notificationPreference.findUnique({ where: { userId: user.id } }));
     const next = { ...current, ...input };
     // The window is either fully set or fully cleared, and an empty (start == end) window is meaningless.
     if ((next.quietStartMin === null) !== (next.quietEndMin === null) || (next.quietStartMin !== null && next.quietStartMin === next.quietEndMin)) {
-      throw publicError(400, 'INVALID_INPUT', 'Quiet hours need a start and a different end time.');
+      throw publicError(HTTP_STATUS.BAD_REQUEST, 'INVALID_INPUT', 'Quiet hours need a start and a different end time.');
     }
     const row = await t.notificationPreference.upsert({ where: { userId: user.id }, create: { userId: user.id, ...next }, update: input });
     return dto(row);

@@ -6,7 +6,17 @@ const {RESOLUTION}=require('./cells');
 // SAMPLE_M metres and snapped to res-11 cells. The chain is ordered and each cell appears once (a run claims a
 // cell once however often it crosses it, see run_hexes primary key).
 const SAMPLE_M=10,MAX_WAYPOINTS=25,MAX_LEG_M=10000,MAX_TOTAL_M=50000,MAX_CELLS=3000;
+/**
+ * Planner input error with a public code (mapped to 400 by the route).
+ * @param {string} code Public error code.
+ * @param {string} message Plain-English message.
+ */
 class PlanError extends Error{constructor(code,message){super(message);this.code=code;}}
+/**
+ * Straight-line route plan between waypoints, sampled every 10 m and snapped to resolution-11 cells.
+ * @param {{lat:number,lng:number}[]} waypoints 2–25 waypoints.
+ * @returns {{cells:string[],distanceM:number}} Ordered unique cells. Throws PlanError for too long legs or totals.
+ */
 function planRoute(waypoints){
   if(!Array.isArray(waypoints)||waypoints.length<2||waypoints.length>MAX_WAYPOINTS)throw new PlanError('INVALID_INPUT','Add between 2 and 25 points.');
   const seen=new Set(),cells=[];let distanceM=0;

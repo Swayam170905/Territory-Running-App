@@ -8,6 +8,11 @@ const {homeCentre,inHomeArea}=require('../profile/privacy');
 // and the result is simplified to a hard point/segment budget.
 const MAX_POINTS=48,MAX_SEGMENTS=4,MIN_POINTS=2,GRID=100,MIN_TRIM_M=100,MIN_LENGTH_M=300,MAX_SOURCE_POINTS=5000;
 
+/**
+ * Decodes a Google encoded polyline.
+ * @param {string} text Encoded polyline.
+ * @returns {{lat:number,lng:number}[]} Points; stops at MAX_SOURCE_POINTS.
+ */
 function decodePolyline(text){
   const out=[];let i=0,lat=0,lng=0;
   const next=()=>{let result=0,shift=0,b;do{if(i>=text.length)return null;b=text.charCodeAt(i++)-63;result|=(b&31)<<shift;shift+=5;}while(b>=32&&shift<32);return result&1?~(result>>1):result>>1;};
@@ -18,11 +23,22 @@ function segmentsOf(summarySegments){
   if(!Array.isArray(summarySegments))return [];
   return summarySegments.filter(s=>typeof s==='string'&&s.length<=60000).slice(0,200).map(decodePolyline).filter(s=>s.length>1);
 }
+/**
+ * Length of a point path.
+ * @param {{lat:number,lng:number}[]} seg Points.
+ * @returns {number} Metres (0 for fewer than two points).
+ */
 const pathLength=seg=>{let d=0;for(let i=1;i<seg.length;i++)d+=haversine(seg[i-1],seg[i]);return d;};
 // Drops the first (or last) `metres` of path length from a point list.
 function trimStart(seg,metres){
   let d=0;for(let i=1;i<seg.length;i++){d+=haversine(seg[i-1],seg[i]);if(d>=metres)return seg.slice(i);}return [];
 }
+/**
+ * Trims a distance from the start of the first and end of the last segment (hides where a run starts and stops).
+ * @param {Array<object[]>} segments Segments.
+ * @param {number} metres Distance to trim at each end.
+ * @returns {Array<object[]>} Trimmed segments; segments shorter than the trim disappear.
+ */
 function trimEnds(segments,metres){
   let segs=segments.map(s=>s.slice());
   const trimFront=list=>{let left=metres;while(list.length&&left>0){const len=pathLength(list[0]);if(len<=left){left-=len;list.shift();}else{list[0]=trimStart(list[0],left);left=0;}}return list;};
@@ -42,6 +58,13 @@ const total=segs=>segs.reduce((n,s)=>n+s.length,0);
 
 // summarySegments: run_signals.summary.routeSegments. privacy: {hideRoute, homeHex, hideRadiusM}.
 // Returns null (never an empty shape) when there is nothing safe to show.
+/**
+ * Privacy-safe route shape for other viewers: 0–100 grid integers, home area removed, ends trimmed, simplified.
+ * @param {object[]} summarySegments Stored summary segments (polylines).
+ * @param {object|null} privacy Owner privacy settings.
+ * @param {{owner?:boolean}} [options] Owner sees the untrimmed shape.
+ * @returns {{segments:number[][][]}|null} Preview, or null when too little remains to draw.
+ */
 function buildRoutePreview(summarySegments,privacy,{owner=false}={}){
   if(!owner&&(!privacy||privacy.hideRoute!==false))return null;
   let segments=segmentsOf(summarySegments);
