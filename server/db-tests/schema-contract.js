@@ -134,6 +134,44 @@ const indexes = [
   'notifications:user_id,read_at', 'login_attempts:email,created_at',
   'run_kudos:user_id,created_at', 'run_comments:run_id,created_at,id', 'follows:followee_id', 'runs:started_at',
   'goals:user_id', 'challenges:ends_at', 'challenges:team_id', 'challenge_participants:user_id', 'gear:user_id', 'runs:gear_id',
+  'hex_ownership:run_id', 'run_flags:run_id', 'run_flags:reporter_id', 'run_flags:resolver_id', 'run_flags:zone_id',
+  'run_comments:user_id', 'season_scores:user_id', 'user_badges:badge_id', 'user_blocks:blocked_id',
+  'content_reports:reporter_id', 'challenges:created_by', 'auth_tokens:replaced_by_id',
+  'team_members:team_id', 'data_exports:user_id',
 ];
 
-module.exports = { columns, expectedColumns, enums, foreignKeys, keys, indexes };
+// CHECK constraints added by 20261202000100_schema_checks (guarded: each is skipped on a database whose rows violate it).
+const addedChecks = [
+  'runs_h3_resolution_check',
+  'runs_app_version_check',
+  'user_privacy_hide_radius_check',
+  'user_privacy_home_hex_check',
+  'user_stats_nonnegative_check',
+  'user_stats_best_streak_check',
+  'season_scores_values_check',
+  'season_scores_rank_check',
+  'hex_ownership_h3_index_check',
+  'run_hexes_h3_index_check',
+  'restricted_zone_hexes_h3_index_check',
+  'region_cells_parent_h3_check',
+  'run_flags_resolved_state_check',
+  'devices_platform_check',
+  'devices_fcm_token_check',
+  'notifications_title_check',
+  'teams_name_check',
+  'teams_color_hex_check',
+  'teams_invite_code_check',
+  'app_releases_version_code_check',
+  'app_releases_version_name_check',
+  'app_releases_sha256_check',
+  'app_releases_apk_url_check',
+  'challenge_participants_completion_check',
+  'gear_name_check',
+  'regions_name_check',
+  'restricted_zones_name_check',
+  'admin_actions_action_check',
+  'game_settings_key_check',
+  'login_attempts_ip_check',
+];
+
+module.exports = { columns, expectedColumns, enums, foreignKeys, keys, indexes, addedChecks };

@@ -237,6 +237,7 @@ model AuthToken {
 
   @@index([userId, kind])
   @@index([familyId])
+  @@index([replacedById])
   @@map("auth_tokens")
 }
 
@@ -275,6 +276,7 @@ model TeamMember {
   team     Team     @relation(fields: [teamId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   // Partial unique index for one CAPTAIN per team is in migration.sql.
+  @@index([teamId])
   @@map("team_members")
 }
 
@@ -311,6 +313,7 @@ model UserBadge {
   badge     Badge    @relation(fields: [badgeId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@id([userId, badgeId])
+  @@index([badgeId])
   @@map("user_badges")
 }
 
@@ -336,6 +339,7 @@ model SeasonScore {
   user      User   @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@id([seasonId, userId])
+  @@index([userId])
   @@map("season_scores")
 }
 
@@ -384,6 +388,7 @@ model Run {
 
   @@unique([userId, clientRunId])
   @@index([userId, startedAt])
+  @@index([gearId])
   // CHECKs (effort 1..10, title/description length) and the partial index
   // runs_valid_started_at_idx are in migration.sql.
   @@map("runs")
@@ -412,6 +417,7 @@ model RunComment {
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@index([runId, createdAt, id])
+  @@index([userId])
   @@map("run_comments")
 }
 
@@ -424,6 +430,7 @@ model UserBlock {
 
   // blocker_id <> blocked_id is a CHECK in migration.sql.
   @@id([blockerId, blockedId])
+  @@index([blockedId])
   @@map("user_blocks")
 }
 
@@ -439,6 +446,7 @@ model ContentReport {
   reporter   User?        @relation(fields: [reporterId], references: [id], onDelete: SetNull, onUpdate: NoAction)
 
   // target_id is polymorphic and has no foreign key (see migration.sql).
+  @@index([reporterId])
   @@map("content_reports")
 }
 
@@ -477,6 +485,10 @@ model RunFlag {
   resolver   User?           @relation("Resolver", fields: [resolverId], references: [id], onDelete: SetNull, onUpdate: NoAction)
 
   @@index([status, createdAt])
+  @@index([runId])
+  @@index([reporterId])
+  @@index([resolverId])
+  @@index([zoneId])
   @@map("run_flags")
 }
 
@@ -490,6 +502,7 @@ model HexOwnership {
   run           Run      @relation(fields: [runId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@index([ownerId, claimedAt])
+  @@index([runId])
   @@map("hex_ownership")
 }
 
@@ -579,6 +592,7 @@ model DataExport {
 
   // One-active-export partial unique index is in migration.sql.
   @@index([expiresAt])
+  @@index([userId])
   @@map("data_exports")
 }
 
@@ -736,6 +750,7 @@ model Challenge {
   // CHECKs (title, description, target > 0, ends_at > starts_at) live in migration.sql.
   @@index([endsAt], map: "challenges_ends_at_idx")
   @@index([teamId], map: "challenges_team_id_idx")
+  @@index([createdBy])
   @@map("challenges")
 }
 
