@@ -186,6 +186,17 @@ Schema changes only through Prisma migrations (`prisma migrate dev --name …` t
 committed, `prisma migrate deploy` everywhere else). `prisma db push` is never used. Fly.io runs
 `prisma migrate deploy` as its `release_command` before new machines start. See [DATABASE.md](DATABASE.md).
 
+### Database design rules (enforced by `db-tests/db-quality-cases.js`)
+
+- **Every new table** needs: a `COMMENT ON TABLE`, a `created_at TIMESTAMPTZ(6) NOT NULL` (or a reasoned entry in `NO_CREATED_AT` in the test), a Prisma model with `@@map`, and an index on every foreign key (a *partial* unique index does not count).
+- **Every nullable column** needs a `COMMENT ON COLUMN` that says what `NULL` means; never make a column nullable if its name implies it always exists (`id`, `user_id`, `status`, `email`, `name`…).
+- **Closed vocabularies** are Postgres enums (`ALTER TYPE … ADD VALUE` in its own migration) or a `CHECK (col IN (…))`; open vocabularies must be listed in `OPEN_VOCABULARY` with a reason.
+- **Rules go in the database first.** If the API validates a range, length, format or state machine, add the matching `CHECK`. Add it with the *guarded* `DO` block pattern from `20261202000100_schema_checks` when the table may already hold data (skip + `RAISE NOTICE` instead of failing the deploy).
+- **Migrations are additive and re-runnable**: `IF NOT EXISTS`, guarded `DO` blocks, `COMMENT ON`. Destructive or type-changing migrations need a separate, reviewed plan (see partitioning in DATABASE.md).
+- **Denormalize only with an invariant**: write the invariant (which code path, which lock/transaction, which CHECK) in DATABASE.md next to the normal-form table, and keep the table BCNF otherwise.
+- **After changing a hot query or index**, run `node scripts/explain-hot-queries.js` and commit the regenerated `docs/EXPLAIN.md`.
+- **Isolation**: use the default READ COMMITTED with explicit locks (`lockAccountWork`, `FOR UPDATE` in ascending key order); do not rely on `SERIALIZABLE`.
+
 ## Naming
 
 | Thing | Convention | Example |

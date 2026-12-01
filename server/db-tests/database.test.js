@@ -59,7 +59,7 @@ test('Phase 1 has 26 tables; auth has 27; profile/privacy 30; migration B exactl
   t.diagnostic(`Verified application table count: Phase 1 = ${phase1Count}; auth = ${authCount}; migration B = 35; migration C (goals, challenges) = ${rows.length}`);
   assert.deepEqual(rows.map((row) => row.table_name), Object.keys(contract.columns).sort());
   const { rows: migrations } = await pool.query('SELECT migration_name, finished_at, rolled_back_at FROM _prisma_migrations');
-  assert.equal(migrations.length, 17);
+  assert.equal(migrations.length, 21);
   assert.ok(migrations.every((row) => row.finished_at && row.rolled_back_at === null));
   // A second deploy must be a no-op.
   runPrisma(['migrate', 'deploy'], config.connectionString);
@@ -249,6 +249,7 @@ test('all primary/unique keys, ordinary indexes and partial indexes match the sp
     'runs_perceived_effort_check', 'runs_title_length_check', 'runs_description_length_check',
     'run_comments_body_length_check', 'user_blocks_no_self_block_check',
     'auth_tokens_refresh_family_check', 'auth_tokens_rotation_state_check', 'auth_tokens_grace_state_check',
+    ...contract.addedChecks,
   ].sort());
   assert.ok(checks.every((row) => row.convalidated));
 });
@@ -268,7 +269,7 @@ test('all foreign keys and delete actions match, with no foreign keys on deliber
 
 test('populated test database guard refuses reuse without changing any data', async () => {
   await assert.rejects(() => verifyEmptyDatabase(pool, config.database), /test database must be empty/);
-  assert.equal((await pool.query('SELECT migration_name FROM _prisma_migrations')).rowCount, 17);
+  assert.equal((await pool.query('SELECT migration_name FROM _prisma_migrations')).rowCount, 21);
 });
 
 test('duplicate run upload and duplicate point chunk are rejected; other users may reuse a client ID', async () => {
@@ -312,7 +313,7 @@ test('only one ACTIVE season is permitted, including updates; multiple UPCOMING/
 test('one CAPTAIN per team and one team_members row per runner are enforced', async () => {
   const runners = await Promise.all(Array.from({ length: 5 }, () => user(pool)));
   const makeTeam = async () => (await pool.query(`INSERT INTO teams (name, color_hex, invite_code)
-    VALUES ($1, '#12AB34', $2) RETURNING id`, [randomUUID(), randomUUID().slice(0, 12)])).rows[0];
+    VALUES ($1, '#12AB34', $2) RETURNING id`, [randomUUID(), randomBytes(4).toString("hex").toUpperCase().replace(/[01]/g, '7')])).rows[0];
   const team = await makeTeam();
   const otherTeam = await makeTeam();
   const join = (index, teamId, role) => pool.query('INSERT INTO team_members (user_id, team_id, role) VALUES ($1, $2, $3)', [runners[index].id, teamId, role]);
@@ -561,7 +562,40 @@ test('seed runs twice idempotently: scrypt admin/identity, correct defaults/badg
   assert.equal((await pool.query('SELECT count(*)::int AS count FROM runs')).rows[0].count, runsBefore);
 });
 
+test('the 12 foreign-key indexes from the fk_indexes migration exist as btree indexes', async () => {
+  const expected = {
+    hex_ownership_run_id_idx: ['hex_ownership', 'run_id'],
+    run_flags_run_id_idx: ['run_flags', 'run_id'],
+    run_flags_reporter_id_idx: ['run_flags', 'reporter_id'],
+    run_flags_resolver_id_idx: ['run_flags', 'resolver_id'],
+    run_flags_zone_id_idx: ['run_flags', 'zone_id'],
+    run_comments_user_id_idx: ['run_comments', 'user_id'],
+    season_scores_user_id_idx: ['season_scores', 'user_id'],
+    user_badges_badge_id_idx: ['user_badges', 'badge_id'],
+    user_blocks_blocked_id_idx: ['user_blocks', 'blocked_id'],
+    content_reports_reporter_id_idx: ['content_reports', 'reporter_id'],
+    challenges_created_by_idx: ['challenges', 'created_by'],
+    auth_tokens_replaced_by_id_idx: ['auth_tokens', 'replaced_by_id'],
+  };
+  assert.equal(Object.keys(expected).length, 12);
+  const { rows } = await pool.query(`
+    SELECT ic.relname AS name, c.relname AS table, a.attname::text AS column, am.amname AS method, i.indnatts AS width
+    FROM pg_index i
+    JOIN pg_class ic ON ic.oid = i.indexrelid JOIN pg_class c ON c.oid = i.indrelid
+    JOIN pg_am am ON am.oid = ic.relam
+    JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = i.indkey[0]
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'public' AND ic.relname = ANY($1)`, [Object.keys(expected)]);
+  assert.equal(rows.length, 12);
+  for (const row of rows) {
+    assert.deepEqual([row.table, row.column], expected[row.name], row.name);
+    assert.equal(row.method, 'btree');
+    assert.equal(row.width, 1);
+  }
+});
+
 require('./profile-privacy-cases')({ pool });
 require('./social-cases')({ pool, legacy: () => ({ follow: legacyFollow, run: legacyRun }) });
 
 require('./run-recording-cases')({pool});
+require('./db-quality-cases')({ pool });

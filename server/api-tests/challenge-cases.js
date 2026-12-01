@@ -31,7 +31,7 @@ module.exports=({prisma,config})=>{
    const c=await prisma.challenge.create({data:{title:`Ch ${randomUUID().slice(0,8)}`,metric:'DISTANCE',targetValue:10000,startsAt:new Date(Date.now()-2*D),endsAt:new Date(Date.now()+5*D),...o}});
    made.push(c.id);return c;
   }
-  async function team(){const tm=await prisma.team.create({data:{name:`T ${randomUUID().slice(0,10)}`,colorHex:'#1f5a46',inviteCode:randomUUID().replace(/-/g,'').slice(0,10).toUpperCase()}});teams.push(tm.id);return tm;}
+  async function team(){const tm=await prisma.team.create({data:{name:`T ${randomUUID().slice(0,10)}`,colorHex:'#1F5A46',inviteCode:randomUUID().replace(/-/g,'').slice(0,10).toUpperCase().replace(/[01]/g,'7')}});teams.push(tm.id);return tm;}
   const addToTeam=(a,tm)=>prisma.teamMember.create({data:{userId:a.user.id,teamId:tm.id}});
   const run=(a,{distanceM=5000,status='VALID',startedAt=new Date(Date.now()-H),deleted=false}={})=>prisma.run.create({data:{userId:a.user.id,clientRunId:randomUUID(),startedAt,
     endedAt:new Date(+startedAt+1800000),durationS:1800,distanceM,status,deletedAt:deleted?new Date():null,appVersion:'0.4.0'}});

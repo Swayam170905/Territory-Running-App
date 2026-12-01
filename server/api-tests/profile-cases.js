@@ -227,7 +227,7 @@ module.exports=function profileCases({prisma,pool,config}) {
   test('PRIV-05 deleting a captain transfers to the longest-standing member without promoting system role',async t=>{
     const f=await fixture(t),captain=await f.signup(),newer=await f.signup(),oldest=await f.signup();
     await prisma.user.update({where:{id:captain.user.id},data:{role:'ADMIN'}});
-    const team=await prisma.team.create({data:{name:`Team ${randomUUID()}`,colorHex:'#1F5A46',inviteCode:randomUUID().slice(0,12)}});t.after(()=>prisma.team.deleteMany({where:{id:team.id}}));
+    const team=await prisma.team.create({data:{name:`Team ${randomUUID()}`,colorHex:'#1F5A46',inviteCode:randomUUID().replace(/-/g,'').slice(0,12).toUpperCase().replace(/[01]/g,'7')}});t.after(()=>prisma.team.deleteMany({where:{id:team.id}}));
     for(const [account,role,joinedAt] of [[captain,'CAPTAIN',new Date(1)],[newer,'MEMBER',new Date(3)],[oldest,'MEMBER',new Date(2)]])
       await prisma.teamMember.create({data:{userId:account.user.id,teamId:team.id,role,joinedAt}});
     assert.equal((await remove(f,captain)).status,204);
@@ -236,7 +236,7 @@ module.exports=function profileCases({prisma,pool,config}) {
   });
   test('PRIV-05 deleting a sole captain disbands the team; simultaneous member deletions do not deadlock',async t=>{
     const f=await fixture(t),a=await f.signup(),b=await f.signup();
-    const team=await prisma.team.create({data:{name:`Team ${randomUUID()}`,colorHex:'#1F5A46',inviteCode:randomUUID().slice(0,12)}});
+    const team=await prisma.team.create({data:{name:`Team ${randomUUID()}`,colorHex:'#1F5A46',inviteCode:randomUUID().replace(/-/g,'').slice(0,12).toUpperCase().replace(/[01]/g,'7')}});
     await prisma.teamMember.create({data:{userId:a.user.id,teamId:team.id,role:'CAPTAIN'}});
     await prisma.teamMember.create({data:{userId:b.user.id,teamId:team.id}});
     const results=await Promise.all([remove(f,a),remove(f,b)]);assert.deepEqual(results.map(r=>r.status),[204,204]);assert.equal(await prisma.team.findUnique({where:{id:team.id}}),null);
