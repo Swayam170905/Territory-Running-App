@@ -50,6 +50,119 @@ function createApp({ prisma, config, exportDir, downloadDir = path.resolve(__dir
   app.get('/api/me', requireAuth({ prisma, config, clock }), (req, res) =>
     res.json({ ...req.authUser, emailVerified: req.authEmailVerified }));
 
+  const authMiddleware = requireAuth({ prisma, config, clock });
+  app.post('/api/runs', authMiddleware, express.json({ limit: '1mb' }), async (req, res) => {
+    try {
+      const { clientRunId, startedAt, endedAt, distanceM, durationS, points = [] } = req.body || {};
+      if (!clientRunId || !startedAt || !endedAt || typeof distanceM !== 'number' || typeof durationS !== 'number') {
+        return res.status(400).json(errorBody('INVALID_RUN_DATA', 'Missing required run parameters.'));
+      }
+      const userId = req.authUser.id;
+      const parsedStarted = new Date(startedAt);
+      const parsedEnded = new Date(endedAt);
+      if (Number.isNaN(parsedStarted.getTime()) || Number.isNaN(parsedEnded.getTime()) || parsedEnded <= parsedStarted) {
+        return res.status(400).json(errorBody('INVALID_DATES', 'Run endedAt must be after startedAt.'));
+      }
+
+      const savedRun = await prisma.$transaction(async (tx) => {
+        const run = await tx.run.upsert({
+          where: { userId_clientRunId: { userId, clientRunId } },
+          create: {
+            userId,
+            clientRunId,
+            startedAt: parsedStarted,
+            endedAt: parsedEnded,
+            distanceM: Math.round(distanceM),
+            durationS: Math.round(durationS),
+            status: 'COMPLETED',
+            mockGps: false,
+            appVersion: '0.1.0',
+          },
+          update: {
+            endedAt: parsedEnded,
+            distanceM: Math.round(distanceM),
+            durationS: Math.round(durationS),
+            status: 'COMPLETED',
+          },
+        });
+
+        if (Array.isArray(points) && points.length > 0) {
+          const pointRows = points.map((p, idx) => ({
+            runId: run.id,
+            seq: idx + 1,
+            lat: p.latitude ?? p.lat,
+            lng: p.longitude ?? p.lng,
+            recordedAt: p.timestamp ? new Date(p.timestamp) : new Date(),
+            accuracyM: p.accuracy ?? 5,
+            speedMps: typeof p.speed === 'number' ? p.speed : null,
+          }));
+          await tx.runPoint.createMany({
+            data: pointRows,
+            skipDuplicates: true,
+          });
+        }
+
+        await tx.userStat.upsert({
+          where: { userId },
+          create: {
+            userId,
+            totalRuns: 1,
+            totalDistM: BigInt(Math.round(distanceM)),
+            streakDays: 1,
+            bestStreak: 1,
+            lastRunOn: parsedEnded,
+          },
+          update: {
+            totalRuns: { increment: 1 },
+            totalDistM: { increment: BigInt(Math.round(distanceM)) },
+            lastRunOn: parsedEnded,
+          },
+        });
+
+        return run;
+      });
+
+      return res.status(201).json({
+        run: {
+          id: savedRun.id,
+          userId: savedRun.userId,
+          clientRunId: savedRun.clientRunId,
+          distanceM: savedRun.distanceM,
+          durationS: savedRun.durationS,
+          startedAt: savedRun.startedAt,
+          endedAt: savedRun.endedAt,
+          status: savedRun.status,
+        },
+      });
+    } catch (err) {
+      logger(`Run save error: ${err.message}`);
+      return res.status(500).json(errorBody('RUN_SAVE_FAILED', 'Could not save run.'));
+    }
+  });
+
+  app.get('/api/runs', authMiddleware, async (req, res) => {
+    try {
+      const runs = await prisma.run.findMany({
+        where: { userId: req.authUser.id },
+        orderBy: { startedAt: 'desc' },
+        take: 50,
+        select: {
+          id: true,
+          clientRunId: true,
+          startedAt: true,
+          endedAt: true,
+          distanceM: true,
+          durationS: true,
+          status: true,
+          createdAt: true,
+        },
+      });
+      return res.json({ runs });
+    } catch (err) {
+      return res.status(500).json(errorBody('RUNS_FETCH_FAILED', 'Could not fetch activities.'));
+    }
+  });
+
   const profiles=createProfileRouter({prisma,config,clock,verifyGoogle,logger,exportDir,mailer:delivery});
   app.locals.profileJobs=profiles.jobs;
   app.use('/api',profiles.router);

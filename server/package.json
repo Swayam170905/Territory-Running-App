@@ -11,6 +11,7 @@
     "db:validate": "prisma validate",
     "db:migrate": "prisma migrate deploy",
     "db:seed": "prisma db seed",
+    "db:studio": "prisma studio",
     "test": "node --test --test-concurrency=1 db-tests/*.test.js",
     "start": "node src/index.js",
     "dev": "node --watch src/index.js",
