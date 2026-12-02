@@ -70,9 +70,23 @@ describe('Dashboard Component', () => {
       messagePattern: /pace splits, captured hex counts/i,
     },
   ])(
-    'locks $label with its respective message and Download App CTA when app is not linked',
+    'locks $label with its respective message and direct APK download link when release is available',
     async ({ buttonPattern, headingPattern, messagePattern }) => {
-      vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockResolvedValue({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            versionCode: 103,
+            versionName: '1.0.3',
+            apkUrl: '/downloads/territory-run-1.0.3.apk',
+            sha256: 'a'.repeat(64),
+            publishedAt: '2026-12-01T19:49:20Z',
+            changelog: null,
+          }),
+        })
+      );
       const handleNavigateInstall = vi.fn();
       render(
         <Dashboard
@@ -87,8 +101,11 @@ describe('Dashboard Component', () => {
       expect(screen.getByText(headingPattern)).toBeInTheDocument();
       expect(screen.getByText(messagePattern)).toBeInTheDocument();
 
-      const downloadBtn = await screen.findByRole('button', { name: /Download App/i });
-      await userEvent.click(downloadBtn);
+      const downloadLink = await screen.findByRole('link', { name: /Download App \(v1\.0\.3\)/i });
+      expect(downloadLink).toHaveAttribute('href', expect.stringContaining('/downloads/territory-run-1.0.3.apk'));
+      expect(downloadLink).toHaveAttribute('download');
+
+      await userEvent.click(screen.getByRole('button', { name: /Install Guide →/i }));
       expect(handleNavigateInstall).toHaveBeenCalledTimes(1);
     }
   );
@@ -114,8 +131,20 @@ describe('Dashboard Component', () => {
     expect(handleLogout).toHaveBeenCalled();
   });
 
-  it('shows locked mobile-app prompt with Download App button on Run & Track tab', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+  it('shows locked mobile-app prompt with direct APK link and retry fallback on Run & Track tab', async () => {
+    const fetcher = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        versionCode: 103,
+        versionName: '1.0.3',
+        apkUrl: '/downloads/territory-run-1.0.3.apk',
+        sha256: 'a'.repeat(64),
+        publishedAt: '2026-12-01T19:49:20Z',
+        changelog: null,
+      }),
+    });
+    vi.stubGlobal('fetch', fetcher);
     const handleNavigateInstall = vi.fn();
     render(
       <Dashboard
@@ -130,9 +159,11 @@ describe('Dashboard Component', () => {
     expect(screen.getByText(/UNLOCK LIVE RUNS ON THE MOBILE APP/i)).toBeInTheDocument();
     expect(screen.queryByText(/LIVE RUN & TERRITORY CONQUEST/i)).not.toBeInTheDocument();
 
-    const downloadBtn = await screen.findByRole('button', { name: /Download App/i });
-    await userEvent.click(downloadBtn);
-    expect(handleNavigateInstall).toHaveBeenCalledTimes(1);
+    const retryBtn = await screen.findByRole('button', { name: /Retry APK Download/i });
+    await userEvent.click(retryBtn);
+    const downloadLink = await screen.findByRole('link', { name: /Download App \(v1\.0\.3\)/i });
+    expect(downloadLink).toHaveAttribute('href', expect.stringContaining('/downloads/territory-run-1.0.3.apk'));
+    expect(downloadLink).toHaveAttribute('download');
     vi.unstubAllGlobals();
   });
 

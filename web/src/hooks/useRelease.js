@@ -21,8 +21,29 @@ export const NO_RELEASE_CODE = 'NO_RELEASE';
 export const RELEASE_STATE = Object.freeze({ LOADING: 'loading', RELEASE: 'release', EMPTY: 'empty', ERROR: 'error' });
 
 const SHA256_HEX = /^[a-fA-F0-9]{64}$/;
-// Only a plain file name under /downloads/ ending in .apk can become a download link.
-const SAFE_APK_PATH = /^\/downloads\/[A-Za-z0-9._-]+\.apk$/;
+// Accept either /downloads/<file>.apk or legacy /api/download/<file>.apk paths.
+const SAFE_APK_PATH = /^\/(?:downloads|api\/download)\/([A-Za-z0-9._-]+\.apk)$/;
+
+/**
+ * Normalizes a validated APK path so legacy `/api/download/` URLs resolve to `/downloads/`.
+ * @param {string} apkUrl Validated APK path from `/api/releases/latest`.
+ * @returns {string} Canonical `/downloads/<file>.apk` path.
+ */
+export function normalizeApkUrl(apkUrl) {
+  const match = SAFE_APK_PATH.exec(String(apkUrl || ''));
+  return match ? `/downloads/${match[1]}` : '';
+}
+
+/**
+ * Returns the full direct APK download URL when a release has loaded.
+ * @param {{kind:string, release?:object}} state Release hook state.
+ * @returns {string|null} Direct download URL or null when unavailable.
+ */
+export function releaseDownloadUrl(state) {
+  return state?.kind === RELEASE_STATE.RELEASE && state.release?.apkUrl
+    ? `${API_ORIGIN}${state.release.apkUrl}`
+    : null;
+}
 
 /**
  * Checks the shape of a release before any field reaches the page.
@@ -52,8 +73,9 @@ export default function useRelease() {
     setState({ kind: RELEASE_STATE.LOADING });
     const current = () => active.current === controller;
     try {
-      const release = await request(RELEASE_PATH, { auth: AUTH.NONE, signal: controller.signal, timeoutMs: RELEASE_TIMEOUT_MS });
-      if (!validRelease(release)) throw new Error('Invalid release');
+      const rawRelease = await request(RELEASE_PATH, { auth: AUTH.NONE, signal: controller.signal, timeoutMs: RELEASE_TIMEOUT_MS });
+      if (!validRelease(rawRelease)) throw new Error('Invalid release');
+      const release = { ...rawRelease, apkUrl: normalizeApkUrl(rawRelease.apkUrl) };
       if (current()) setState({ kind: RELEASE_STATE.RELEASE, release });
     } catch (error) {
       const empty = error.status === HTTP_STATUS.NOT_FOUND && error.code === NO_RELEASE_CODE;

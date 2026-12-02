@@ -41,7 +41,39 @@ test('HeroRunnerSection renders headline, CTAs, and telemetry cleanly', async ()
 
   await user.click(screen.getByRole('button', { name: /GET STARTED/i }));
   expect(onNavigate).toHaveBeenCalledTimes(1);
-  expect(screen.getByRole('link', { name: 'Download App' })).toHaveAttribute('href', '#install');
+  expect(screen.getByRole('button', { name: 'Coming soon' })).toBeDisabled();
+});
+
+test('HeroRunnerSection renders a direct APK download link when release is available', () => {
+  const releaseControl = {
+    state: {
+      kind: 'release',
+      release: {
+        versionName: '1.0.3',
+        apkUrl: '/downloads/territory-run-1.0.3.apk',
+        sha256: 'a'.repeat(64),
+        publishedAt: '2026-12-01T19:49:20Z',
+        changelog: null,
+      },
+    },
+    retry: vi.fn(),
+    device: 'android',
+  };
+  render(
+    <HeroRunnerSection
+      theme="dark"
+      control={releaseControl}
+      state={releaseControl.state}
+      device="android"
+      heroRef={{ current: null }}
+      onNavigate={vi.fn()}
+      isAuthenticated={false}
+    />
+  );
+
+  const link = screen.getByRole('link', { name: /Download APK/i });
+  expect(link).toHaveAttribute('href', expect.stringContaining('/downloads/territory-run-1.0.3.apk'));
+  expect(link).toHaveAttribute('download');
 });
 
 test('PlatformFeatures renders all six ecosystem pillars and triggers exploration', async () => {

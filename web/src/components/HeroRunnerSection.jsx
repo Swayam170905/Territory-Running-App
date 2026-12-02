@@ -255,25 +255,9 @@ export default function HeroRunnerSection({
               >
                 GET STARTED <span aria-hidden="true">→</span>
               </button>
-              <a
-                className="hero-btn-secondary"
-                href="#install"
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  background: 'rgba(10, 16, 11, 0.85)',
-                  color: '#FFFFFF',
-                  border: '1px solid #2A3B2A',
-                  padding: isMobile ? '12px 18px' : '14px 24px',
-                  fontSize: isMobile ? 13 : 15,
-                  fontWeight: 700,
-                  borderRadius: 6,
-                  textDecoration: 'none',
-                }}
-              >
-                Download App
-              </a>
+              <div className="hero-download" ref={heroRef}>
+                <DownloadControl {...control} />
+              </div>
             </m.div>
 
             {/* Live Scroll Telemetry Strip */}
@@ -310,9 +294,8 @@ export default function HeroRunnerSection({
               </div>
             </div>
 
-            {/* Accessible slots for release download tests and intersection observers */}
+            {/* Accessible slots for release download status */}
             <div className="sr-only">
-              <div className="hero-download" ref={heroRef}><DownloadControl {...control} /></div>
               <div
                 className={`hero-release${state.kind === 'loading' ? ' release-placeholder' : ''}`}
                 aria-live="polite"

@@ -35,3 +35,11 @@ test('unmount aborts the pending fetch and removes its deadline', () => {
   expect(signal.aborted).toBe(true);
   expect(vi.getTimerCount()).toBe(0);
 });
+
+test('normalizes legacy /api/download/ APK paths to /downloads/', async () => {
+  const legacyRelease = { ...release, apkUrl: '/api/download/territory-run-1.0.3.apk' };
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => legacyRelease }));
+  const { result } = renderHook(useRelease);
+  await vi.waitFor(() => expect(result.current.state.kind).toBe('release'));
+  expect(result.current.state.release.apkUrl).toBe('/downloads/territory-run-1.0.3.apk');
+});

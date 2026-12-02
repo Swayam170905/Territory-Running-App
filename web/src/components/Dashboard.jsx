@@ -32,7 +32,7 @@ export default function Dashboard({
   user,
   profile,
 }) {
-  const { state: releaseState } = useRelease();
+  const { state: releaseState, retry: retryRelease } = useRelease();
   const isAuthenticatedMode = Boolean(user?.id) || Boolean(getSession());
   const [activeTab, setActiveTab] = useState('dashboard');
   const [searchQuery, setSearchQuery] = useState('');
@@ -374,6 +374,7 @@ export default function Dashboard({
         highlights={cfg.highlights}
         userEmail={user?.email}
         releaseState={releaseState}
+        onRetryRelease={retryRelease}
         onNavigateInstall={onNavigateInstall || onNavigateLanding}
         onCheckActivation={
           cfg.showUnlockCheck && isAuthenticatedMode ? () => verifyAppActivation(true) : undefined
@@ -758,7 +759,8 @@ export default function Dashboard({
                   ) : (
                     <button
                       type="button"
-                      onClick={onNavigateInstall || onNavigateLanding}
+                      onClick={retryRelease}
+                      disabled={releaseState.kind === 'loading'}
                       style={{
                         padding: '9px 14px',
                         borderRadius: 8,
@@ -767,10 +769,10 @@ export default function Dashboard({
                         border: 'none',
                         fontWeight: 800,
                         fontSize: '0.82rem',
-                        cursor: 'pointer',
+                        cursor: releaseState.kind === 'loading' ? 'wait' : 'pointer',
                       }}
                     >
-                      Download App
+                      {releaseState.kind === 'loading' ? 'Checking APK…' : 'Retry APK Download'}
                     </button>
                   )}
                   <button

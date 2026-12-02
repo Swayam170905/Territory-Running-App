@@ -10,6 +10,7 @@ export default function AppUnlockGate({
   highlights = [],
   userEmail,
   releaseState,
+  onRetryRelease,
   onNavigateInstall,
   onCheckActivation,
   isChecking = false,
@@ -17,6 +18,7 @@ export default function AppUnlockGate({
   showUnlockCheck = true,
 }) {
   const readyRelease = releaseState?.kind === 'release' ? releaseState.release : null;
+  const isReleaseLoading = releaseState?.kind === 'loading';
   const canVerifySession = showUnlockCheck && Boolean(onCheckActivation);
 
   return (
@@ -226,7 +228,8 @@ export default function AppUnlockGate({
           ) : (
             <button
               type="button"
-              onClick={onNavigateInstall}
+              onClick={onRetryRelease}
+              disabled={isReleaseLoading || !onRetryRelease}
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
@@ -239,14 +242,21 @@ export default function AppUnlockGate({
                 borderRadius: 8,
                 fontWeight: 800,
                 fontSize: '0.9rem',
-                cursor: 'pointer',
+                cursor: isReleaseLoading ? 'wait' : 'pointer',
+                opacity: isReleaseLoading ? 0.75 : 1,
                 boxShadow: '0 2px 12px var(--accent-lime-glow)',
               }}
             >
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2">
                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3" />
               </svg>
-              <span>Download App</span>
+              <span>
+                {isReleaseLoading
+                  ? 'Checking APK…'
+                  : releaseState?.kind === 'error'
+                    ? 'Retry APK Download'
+                    : 'APK Unavailable (Retry)'}
+              </span>
             </button>
           )}
 

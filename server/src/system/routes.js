@@ -44,13 +44,15 @@ function createSystemRouter({ prisma, downloadDir, isShuttingDown }) {
   }));
 
   // Static file serving: only real .apk files directly inside storage/apk.
-  router.get('/downloads/:file', asyncHandler(async (req, res, next) => {
+  const serveApk = asyncHandler(async (req, res, next) => {
     const found = await service.resolveDownload(req.params.file);
     if (!found) return sendError(res, HTTP_STATUS.NOT_FOUND, ERROR_CODES.NOT_FOUND, ERROR_MESSAGES.NOT_FOUND);
     res.type(APK_CONTENT_TYPE);
     res.attachment(req.params.file);
     return res.sendFile(found.file, { root: found.root, dotfiles: 'deny' }, (error) => { if (error) next(error); });
-  }));
+  });
+  router.get('/downloads/:file', serveApk);
+  router.get('/api/download/:file', serveApk);
 
   return router;
 }
