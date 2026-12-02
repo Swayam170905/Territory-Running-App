@@ -292,7 +292,7 @@ export default function TerritoryExplodedShowcase({ onExplore }) {
       aria-labelledby="showcase-stage-title"
       style={{
         position: 'relative',
-        height: '340vh',
+        height: isMobile ? '235vh' : '265vh',
         background: '#050705',
         color: '#ffffff',
         borderTop: '1px solid #162017',
@@ -306,6 +306,7 @@ export default function TerritoryExplodedShowcase({ onExplore }) {
           position: 'sticky',
           top: 0,
           height: '100vh',
+          minHeight: 560,
           width: '100%',
           overflow: 'hidden',
           background:

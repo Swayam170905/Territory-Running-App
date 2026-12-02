@@ -31,7 +31,8 @@ function LandingPage({ theme, toggleTheme, onNavigate, isAuthenticated }) {
   const scrolled = useScrolled();
   const control = { state, retry, device };
 
-  const openExperience = () => onNavigate(isAuthenticated ? 'dashboard' : 'auth');
+  const openExperience = () => onNavigate(isAuthenticated ? 'dashboard' : 'register');
+  const openLogin = () => onNavigate(isAuthenticated ? 'dashboard' : 'login');
 
   return (
     <div className={sticky.present ? 'landing-page has-sticky' : 'landing-page'}>
@@ -65,7 +66,7 @@ function LandingPage({ theme, toggleTheme, onNavigate, isAuthenticated }) {
           </div>
           <div className="topbar-actions">
             <ThemeToggle theme={theme} onToggle={toggleTheme} />
-            <button type="button" className="btn-nav-login" onClick={openExperience}>Log In</button>
+            <button type="button" className="btn-nav-login" onClick={openLogin}>Log In</button>
             <button type="button" className="btn-nav-get-started" onClick={openExperience}>Get Started →</button>
             <div className="sr-only"><DownloadControl {...control} compact /></div>
           </div>
@@ -150,6 +151,10 @@ export default function App() {
     if (hash === '#auth' || hash === '#login' || hash === '#register') return 'auth';
     return 'landing';
   });
+  const [authInitialMode, setAuthInitialMode] = useState(() => {
+    if (typeof window === 'undefined') return 'login';
+    return window.location.hash === '#register' ? 'register' : 'login';
+  });
   const { theme, toggleTheme } = useTheme();
 
   useEffect(() => {
@@ -157,7 +162,11 @@ export default function App() {
       const hash = window.location.hash;
       if (hash === '#dashboard') {
         setView('dashboard');
-      } else if (hash === '#auth' || hash === '#login' || hash === '#register') {
+      } else if (hash === '#register') {
+        setAuthInitialMode('register');
+        setView('auth');
+      } else if (hash === '#auth' || hash === '#login') {
+        setAuthInitialMode('login');
         setView('auth');
       } else if (hash === '#home' || hash === '#top' || hash === '#install' || hash === '#how-it-works' || hash === '#faq' || hash === '') {
         setView('landing');
@@ -176,11 +185,21 @@ export default function App() {
       });
       return;
     }
+    if (newView === 'register') {
+      setAuthInitialMode('register');
+      setView('auth');
+      window.location.hash = '#register';
+      return;
+    }
+    if (newView === 'login' || newView === 'auth') {
+      setAuthInitialMode('login');
+      setView('auth');
+      window.location.hash = newView === 'login' ? '#login' : '#auth';
+      return;
+    }
     setView(newView);
     if (newView === 'dashboard') {
       window.location.hash = '#dashboard';
-    } else if (newView === 'auth') {
-      window.location.hash = '#auth';
     } else {
       window.location.hash = '#top';
     }
@@ -197,6 +216,7 @@ export default function App() {
               onNavigateLanding={() => handleNavigate('landing')}
               onSuccess={() => handleNavigate('dashboard')}
               auth={auth}
+              initialMode={authInitialMode}
             />
           </Suspense>
         ) : view === 'dashboard' ? (

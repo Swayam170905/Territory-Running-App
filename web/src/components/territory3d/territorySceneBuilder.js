@@ -85,10 +85,10 @@ function buildTerrainLayer(segments, track) {
 
   const pos = geo.attributes.position;
   const colors = new Float32Array(pos.count * 3);
-  const cLow = new THREE.Color(0x050705);
-  const cMid = new THREE.Color(0x0a100b);
-  const cHigh = new THREE.Color(0x162417);
-  const cPeak = new THREE.Color(0x23381e);
+  const cLow = new THREE.Color(0x060a06);
+  const cMid = new THREE.Color(0x0d170f);
+  const cHigh = new THREE.Color(0x1f3622);
+  const cPeak = new THREE.Color(0x35542d);
   const tmp = new THREE.Color();
 
   for (let i = 0; i < pos.count; i++) {
@@ -192,9 +192,9 @@ function buildTerrainLayer(segments, track) {
   const minorGeo = new THREE.BufferGeometry();
   minorGeo.setAttribute('position', new THREE.Float32BufferAttribute(contourPositions, 3));
   const minorMat = new THREE.LineBasicMaterial({
-    color: 0x628f22,
+    color: 0x6ea627,
     transparent: true,
-    opacity: 0.34,
+    opacity: 0.44,
   });
   group.add(new THREE.LineSegments(minorGeo, minorMat));
   track(minorGeo, minorMat);
@@ -204,7 +204,7 @@ function buildTerrainLayer(segments, track) {
   const majorMat = new THREE.LineBasicMaterial({
     color: 0xb6ff00,
     transparent: true,
-    opacity: 0.42,
+    opacity: 0.62,
   });
   group.add(new THREE.LineSegments(majorGeo, majorMat));
   track(majorGeo, majorMat);
@@ -716,7 +716,7 @@ export function buildTerritoryScene(renderer, isMobile) {
   const ambient = new THREE.AmbientLight(0x142416, 1.35);
   scene.add(ambient);
 
-  const hemi = new THREE.HemisphereLight(0xc2d6bf, 0x050705, 0.75);
+  const hemi = new THREE.HemisphereLight(0xcbe0c8, 0x050705, 0.98);
   scene.add(hemi);
 
   const keyLight = new THREE.DirectionalLight(0xf6fff2, 2.35);
