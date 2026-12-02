@@ -1,9 +1,15 @@
-import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import Dashboard from './Dashboard.jsx';
+import { saveSession, clearStoredSession } from '../services/authService.js';
 
 describe('Dashboard Component', () => {
+  afterEach(() => {
+    clearStoredSession();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
   it('renders welcome greeting and stats correctly', () => {
     render(<Dashboard theme="dark" onToggleTheme={() => {}} onNavigateLanding={() => {}} />);
     expect(screen.getByRole('heading', { name: /Welcome back, Prashant/i })).toBeInTheDocument();
@@ -126,5 +132,147 @@ describe('Dashboard Component', () => {
     await userEvent.click(downloadBtn);
     expect(handleNavigateInstall).toHaveBeenCalledTimes(1);
     vi.unstubAllGlobals();
+  });
+
+  it('locks Communities, Leaderboard, Challenges, and History until Android app login unlocks live data', async () => {
+    let hasAndroidSession = false;
+    saveSession({
+      accessToken: 'jwt-web-only',
+      refreshToken: 'rt-web-only',
+      user: { id: 'u-web', email: 'runner@gmail.com', displayName: 'Web Runner' },
+    });
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url) => {
+        const target = String(url);
+        if (target.includes('/api/auth/sessions')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              sessions: hasAndroidSession
+                ? [
+                    { id: 's1', deviceLabel: 'macOS / Chrome', isCurrent: true },
+                    { id: 's2', deviceLabel: 'Android / Chrome', isCurrent: false },
+                  ]
+                : [{ id: 's1', deviceLabel: 'macOS / Chrome', isCurrent: true }],
+            }),
+          };
+        }
+        if (target.includes('/api/me/stats/overview')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({ lifetime: { runs: 1, distanceM: 5200 }, totals: { distanceM: 5200 } }),
+          };
+        }
+        if (target.includes('/api/territory/me')) {
+          return { ok: true, status: 200, json: async () => ({ totalHexes: 12 }) };
+        }
+        if (target.includes('/api/community/leaderboard')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              entries: [{ rank: 1, id: 'u2', displayName: 'Aarav M.', value: 42, isMe: false }],
+              me: { rank: 4, value: 12 },
+              optedIn: true,
+            }),
+          };
+        }
+        if (target.includes('/api/teams/me')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              team: { id: 't1', name: 'Apex Pacers', role: 'CAPTAIN', memberCount: 5, inviteCode: 'APEX123456' },
+            }),
+          };
+        }
+        if (target.includes('/api/community/team-leaderboard')) {
+          return { ok: true, status: 200, json: async () => ({ teams: [] }) };
+        }
+        if (target.includes('/api/community/feed')) {
+          return { ok: true, status: 200, json: async () => ({ runs: [] }) };
+        }
+        if (target.includes('/api/challenges')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              challenges: [
+                {
+                  id: 'c-live-1',
+                  title: 'Monsoon 10K Objective',
+                  description: 'Run 10 km across any hexes.',
+                  metric: 'DISTANCE',
+                  targetValue: 10000,
+                  progress: 5200,
+                  status: 'ACTIVE',
+                  participantCount: 18,
+                  joined: true,
+                  completed: false,
+                },
+              ],
+            }),
+          };
+        }
+        if (target.includes('/api/runs')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({ runs: [] }),
+          };
+        }
+        return { ok: false, status: 404, json: async () => ({}) };
+      })
+    );
+
+    render(
+      <Dashboard
+        theme="dark"
+        onToggleTheme={() => {}}
+        onNavigateLanding={() => {}}
+        onNavigateInstall={() => {}}
+        user={{ id: 'u-web', email: 'runner@gmail.com', displayName: 'Web Runner' }}
+      />
+    );
+
+    expect(await screen.findByRole('region', { name: /Android App Activation/i })).toBeInTheDocument();
+    expect(screen.getByText('Locked')).toBeInTheDocument();
+
+    // Locked Communities
+    await userEvent.click(screen.getByRole('button', { name: /^Communities$/i }));
+    expect(await screen.findByText(/Unlock Runner Communities & Clans/i)).toBeInTheDocument();
+    expect(screen.queryByText('Bengaluru Striders')).not.toBeInTheDocument();
+
+    // Locked Leaderboard
+    await userEvent.click(screen.getByRole('button', { name: /^Leaderboard$/i }));
+    expect(await screen.findByText(/Unlock Live Sector Leaderboards/i)).toBeInTheDocument();
+
+    // Locked Challenges
+    await userEvent.click(screen.getByRole('button', { name: /^Challenges$/i }));
+    expect(await screen.findByText(/Unlock Operational Challenges/i)).toBeInTheDocument();
+
+    // Locked Activity History -> simulate user logging into Android app and clicking Verify App Login
+    await userEvent.click(screen.getByRole('button', { name: /^Activity History$/i }));
+    expect(await screen.findByText(/Unlock Verified Run History/i)).toBeInTheDocument();
+
+    hasAndroidSession = true;
+    await userEvent.click(screen.getByRole('button', { name: /Verify App Login/i }));
+
+    await waitFor(() =>
+      expect(screen.getByText(/Your Android app is connected!/i)).toBeInTheDocument()
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: /^Communities$/i }));
+    expect(await screen.findByText('Apex Pacers')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: /^Leaderboard$/i }));
+    expect(await screen.findByText('Aarav M.')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: /^Challenges$/i }));
+    expect(await screen.findByText('Monsoon 10K Objective')).toBeInTheDocument();
   });
 });
