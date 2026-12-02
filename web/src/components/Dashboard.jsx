@@ -38,10 +38,10 @@ export default function Dashboard({
   const [searchQuery, setSearchQuery] = useState('');
   const [isLocationModalOpen, setIsLocationModalOpen] = useState(false);
 
-  // Android App Activation & live synced state (authenticated users unlock app-linked tabs once logged in on Android)
+  // Android App Activation & live synced state (every sidebar component except Dashboard locks until Android login)
   const [appActivation, setAppActivation] = useState(() => ({
     checked: !isAuthenticatedMode,
-    activated: !isAuthenticatedMode,
+    activated: false,
     checking: isAuthenticatedMode,
     message: '',
     latestAndroidDevice: null,
@@ -181,12 +181,6 @@ export default function Dashboard({
 
   // Tactical sub-view states
   const [mapFilter, setMapFilter] = useState('all');
-  const [challengeFilter, setChallengeFilter] = useState('all');
-  const [claimedChallenges, setClaimedChallenges] = useState(new Set());
-  const [claimToast, setClaimToast] = useState(null);
-  const [joinedClanId, setJoinedClanId] = useState('vajra');
-  const [clanToast, setClanToast] = useState(null);
-  const [leaderboardScope, setLeaderboardScope] = useState('local');
   const [gpxDownloaded, setGpxDownloaded] = useState(null);
   const [settingsSaved, setSettingsSaved] = useState(false);
 
@@ -236,57 +230,17 @@ export default function Dashboard({
     };
   });
 
-  // Community dispatch feed
-  const [newPostText, setNewPostText] = useState('');
-  const [clanFeed, setClanFeed] = useState([
-    {
-      id: 1,
-      runner: 'Aarya S.',
-      avatar: 'AS',
-      clan: 'Vajra Clan',
-      message: 'Recaptured Kasturba Road sector from Indiranagar Pacers! 14 hexes secured.',
-      time: '14m ago',
-      isUser: false,
-    },
-    {
-      id: 2,
-      runner: 'Rohan P.',
-      avatar: 'RP',
-      clan: 'Vajra Clan',
-      message: 'Fortified Vidhana Soudha zone with 8 hexes on dawn patrol. Cooldown active.',
-      time: '1h ago',
-      isUser: false,
-    },
-    {
-      id: 3,
-      runner: currentUserName,
-      avatar: userInitials,
-      clan: 'Vajra Clan',
-      message: 'Locked down Cubbon Park North sector. 268 total hexes held by allied vanguard.',
-      time: '2h ago',
-      isUser: true,
-    },
-    {
-      id: 4,
-      runner: 'Meera K.',
-      avatar: 'MK',
-      clan: 'Bengaluru Striders',
-      message: 'Coordinating evening sweep near Indiranagar 100ft road. Be ready for counter-claims.',
-      time: '3h ago',
-      isUser: false,
-    },
-  ]);
-
   const locationLabel = currentLocation?.city
     ? `${currentLocation.city}, ${currentLocation.country === 'India' ? 'IN' : currentLocation.country}`
     : (currentLocation?.coords ? `${currentLocation.coords.latitude.toFixed(2)}, ${currentLocation.coords.longitude.toFixed(2)}` : 'Bengaluru, IN');
 
-  const needsAppUnlock = isAuthenticatedMode && !appActivation.activated;
+  const isAppUnlocked = isAuthenticatedMode && appActivation.activated;
+  const needsAppUnlock = !isAppUnlocked;
 
   const navItems = [
     { id: 'dashboard', label: 'Dashboard', icon: 'home' },
     { id: 'run', label: 'Run & Track', icon: 'run', locked: true },
-    { id: 'map', label: 'Map & Territories', icon: 'map' },
+    { id: 'map', label: 'Map & Territories', icon: 'map', locked: needsAppUnlock },
     { id: 'challenges', label: 'Challenges', icon: 'trophy', locked: needsAppUnlock },
     { id: 'communities', label: 'Communities', icon: 'group', locked: needsAppUnlock },
     { id: 'leaderboard', label: 'Leaderboard', icon: 'chart', locked: needsAppUnlock },
@@ -314,190 +268,6 @@ export default function Dashboard({
     { day: 'Fri', dist: 3.4, height: '38%' },
     { day: 'Sat', dist: 9.3, height: '100%', isPeak: true },
     { day: 'Sun', dist: 4.2, height: '48%' },
-  ];
-
-  // Past run history records
-  const pastRuns = [
-    {
-      id: 'run-36',
-      title: 'Evening Sector Conquest',
-      date: 'Today, 18:24',
-      distance: '5.42 km',
-      duration: '23:18',
-      pace: '4:18 /km',
-      hexes: 14,
-      xp: 420,
-      sector: 'Cubbon Park → MG Road',
-      status: 'Verified GPS',
-    },
-    {
-      id: 'run-35',
-      title: 'Morning Campus Recon',
-      date: 'Yesterday, 07:12',
-      distance: '3.10 km',
-      duration: '13:28',
-      pace: '4:21 /km',
-      hexes: 6,
-      xp: 210,
-      sector: 'Central College → KR Circle Loop',
-      status: 'Verified GPS',
-    },
-    {
-      id: 'run-34',
-      title: 'Territory Defense Patrol',
-      date: 'Nov 27, 17:45',
-      distance: '6.28 km',
-      duration: '27:32',
-      pace: '4:23 /km',
-      hexes: 18,
-      xp: 540,
-      sector: 'Vidhana Soudha → Raj Bhavan',
-      status: 'Verified GPS',
-    },
-    {
-      id: 'run-33',
-      title: 'Dawn Raid - Sector 4',
-      date: 'Nov 25, 06:15',
-      distance: '8.15 km',
-      duration: '35:40',
-      pace: '4:22 /km',
-      hexes: 22,
-      xp: 680,
-      sector: 'Sampangi Rama Nagar → Hudson Circle',
-      status: 'Verified GPS',
-    },
-    {
-      id: 'run-32',
-      title: 'Maiden Territory Run',
-      date: 'Nov 22, 19:00',
-      distance: '4.20 km',
-      duration: '18:45',
-      pace: '4:28 /km',
-      hexes: 10,
-      xp: 300,
-      sector: 'Cubbon Park Perimeter Loop',
-      status: 'Verified GPS',
-    },
-  ];
-
-  // Tactical operational challenges
-  const challengesList = [
-    {
-      id: 'c-daily-1',
-      type: 'daily',
-      title: 'Conquer 5 Hexes Today',
-      desc: 'Traverse and claim at least 5 resolution-11 hexes in your operational sector.',
-      progress: '3 / 5 hexes',
-      percent: 60,
-      reward: '250 XP · Scout Badge',
-      xp: 250,
-      isCompleted: false,
-    },
-    {
-      id: 'c-daily-2',
-      type: 'daily',
-      title: 'Morning Recon Sprint',
-      desc: 'Complete a continuous run of 3.0 km before 09:00 AM local time.',
-      progress: '3.2 / 3.0 km',
-      percent: 100,
-      reward: '300 XP · Velocity Token',
-      xp: 300,
-      isCompleted: true,
-    },
-    {
-      id: 'c-weekly-1',
-      type: 'weekly',
-      title: 'Conquer 25 Hexes',
-      desc: 'Claim or defend 25 tactical territory hexes before weekly sector reset.',
-      progress: '14 / 25 hexes',
-      percent: 56,
-      reward: '1,500 XP · Sector Defender Ribbon',
-      xp: 1500,
-      isCompleted: false,
-      deadline: '3 days left',
-    },
-    {
-      id: 'c-weekly-2',
-      type: 'weekly',
-      title: 'High Speed Sector Patrol',
-      desc: 'Log a verified 5.0 km run maintaining an average pace faster than 4:30 /km.',
-      progress: '5.42 km @ 4:18 /km',
-      percent: 100,
-      reward: '1,000 XP · Swift Stride Crest',
-      xp: 1000,
-      isCompleted: true,
-      deadline: '4 days left',
-    },
-    {
-      id: 'c-clan-1',
-      type: 'clan',
-      title: 'Vajra Clan: Sector Lockdown',
-      desc: 'Clan vanguard objective: hold 100 cumulative hexes across Bengaluru Central.',
-      progress: '78 / 100 hexes',
-      percent: 78,
-      reward: '2,500 XP Clan War Chest',
-      xp: 2500,
-      isCompleted: false,
-    },
-    {
-      id: 'c-clan-2',
-      type: 'clan',
-      title: 'Perimeter Shielding',
-      desc: 'Maintain sovereign control over designated 50 hexes without loss for 48 hours.',
-      progress: '36h / 48h active hold',
-      percent: 75,
-      reward: 'Clan Defense Trophy · +10% Buff',
-      xp: 1800,
-      isCompleted: false,
-    },
-  ];
-
-  // Tactical clans list
-  const clansList = [
-    {
-      id: 'vajra',
-      name: 'Vajra Clan',
-      rank: 1,
-      members: 142,
-      hexes: 1420,
-      tag: 'VAJRA',
-      motto: 'Swift as lightning, unyielding as stone.',
-      buff: '+15% XP on Dawn Patrols',
-      color: '#b5ff14',
-    },
-    {
-      id: 'striders',
-      name: 'Bengaluru Striders',
-      rank: 2,
-      members: 210,
-      hexes: 1180,
-      tag: 'STRIDE',
-      motto: 'Pacing the silicon valley corridors.',
-      buff: '+10% Cooldown Defense',
-      color: '#38bdf8',
-    },
-    {
-      id: 'pacers',
-      name: 'Indiranagar Pacers',
-      rank: 3,
-      members: 88,
-      hexes: 740,
-      tag: 'PACE',
-      motto: 'Urban sprinters dominating eastern sectors.',
-      buff: '+5% Speed Multiplier',
-      color: '#f59e0b',
-    },
-    {
-      id: 'whitefield',
-      name: 'Whitefield Sprint Squad',
-      rank: 4,
-      members: 64,
-      hexes: 520,
-      tag: 'WHITE',
-      motto: 'Vanguard defense of tech corridor perimeters.',
-      buff: '+8% Hex Traversal XP',
-      color: '#ec4899',
-    },
   ];
 
   // GPX Download generator
@@ -531,38 +301,6 @@ export default function Dashboard({
     setTimeout(() => setGpxDownloaded(null), 3000);
   };
 
-  // Claim reward handler
-  const handleClaimReward = (id, xp) => {
-    setClaimedChallenges((prev) => new Set([...prev, id]));
-    setClaimToast(`Claimed +${xp} XP! Tactical reward unlocked.`);
-    setTimeout(() => setClaimToast(null), 3500);
-  };
-
-  // Join clan handler
-  const handleJoinClan = (id, name) => {
-    setJoinedClanId(id);
-    setClanToast(`Enlisted into ${name}! Territory buffs activated.`);
-    setTimeout(() => setClanToast(null), 3500);
-  };
-
-  // Post clan dispatch handler
-  const handlePostDispatch = (e) => {
-    e.preventDefault();
-    if (!newPostText.trim()) return;
-    const activeClanObj = clansList.find((c) => c.id === joinedClanId);
-    const newDispatch = {
-      id: Date.now(),
-      runner: currentUserName,
-      avatar: userInitials,
-      clan: activeClanObj ? activeClanObj.name : 'Vajra Clan',
-      message: newPostText.trim(),
-      time: 'Just now',
-      isUser: true,
-    };
-    setClanFeed([newDispatch, ...clanFeed]);
-    setNewPostText('');
-  };
-
   // Save settings handler
   const handleSaveSettings = (e) => {
     e.preventDefault();
@@ -575,14 +313,77 @@ export default function Dashboard({
     setTimeout(() => setSettingsSaved(false), 3000);
   };
 
-  // Filtered challenges
-  const filteredChallenges = challengesList.filter((c) => {
-    if (challengeFilter === 'daily') return c.type === 'daily';
-    if (challengeFilter === 'weekly') return c.type === 'weekly';
-    if (challengeFilter === 'clan') return c.type === 'clan';
-    if (challengeFilter === 'completed') return c.isCompleted || claimedChallenges.has(c.id);
-    return true;
-  });
+  const LOCKED_TAB_DETAILS = {
+    run: {
+      badgeText: 'Mobile App Exclusive',
+      featureTitle: 'UNLOCK LIVE RUNS ON THE MOBILE APP',
+      featureSummary:
+        "Live GPS route tracking, instant H3 hex claims, and real-time territory battles run on your phone's GPS sensors. Download the Run & Conquer app to hit the streets and start conquering your neighborhood!",
+      highlights: ['Real-Time GPS Route', 'Resolution-11 Hex Claims', 'Anti-Cheat Verified'],
+      showUnlockCheck: false,
+    },
+    map: {
+      badgeText: 'LOCKED · ANDROID APP REQUIRED',
+      featureTitle: 'UNLOCK TACTICAL SECTOR MAP & HEX CONQUEST',
+      featureSummary:
+        'Explore live resolution-11 hex boundaries, defensive cooldown timers, and neighborhood territory ownership on the move. Download and log into the Territory Run app to unlock your live sector map.',
+      highlights: ['H3 Resolution-11 Grid', 'Live Sector Cooldowns', 'Sovereign Defense Layers'],
+      showUnlockCheck: true,
+    },
+    challenges: {
+      badgeText: 'LOCKED · ANDROID APP REQUIRED',
+      featureTitle: 'UNLOCK OPERATIONAL CHALLENGES & OBJECTIVES',
+      featureSummary:
+        'Join daily sprint missions, weekly hex raids, and clan conquest objectives synced automatically from your verified GPS runs. Download the Territory Run app and sign in to participate.',
+      highlights: ['Daily Sprint Ops', 'Weekly Hex Raids', 'Team Conquest Goals'],
+      showUnlockCheck: true,
+    },
+    communities: {
+      badgeText: 'LOCKED · ANDROID APP REQUIRED',
+      featureTitle: 'UNLOCK RUNNER COMMUNITIES & CLANS',
+      featureSummary:
+        'Create or enlist in regional runner squads, share team invite codes, and see teammates capture neighborhood hexes. Download and sign into the Territory Run app to unlock communities.',
+      highlights: ['Squad Invite Codes', 'Regional Runner Clans', 'Following Activity Feed'],
+      showUnlockCheck: true,
+    },
+    leaderboard: {
+      badgeText: 'LOCKED · ANDROID APP REQUIRED',
+      featureTitle: 'UNLOCK REGIONAL & GLOBAL LEADERBOARDS',
+      featureSummary:
+        'Compete across city-wide and global rankings by hexes held, distance covered, and verified runs. Download the Territory Run app and log in to climb live leaderboards.',
+      highlights: ['Hexes Held Rankings', 'Distance & Pace Boards', 'Following & Global Scopes'],
+      showUnlockCheck: true,
+    },
+    history: {
+      badgeText: 'LOCKED · ANDROID APP REQUIRED',
+      featureTitle: 'UNLOCK VERIFIED RUN HISTORY & GPX LOGS',
+      featureSummary:
+        'Inspect pace splits, captured hex counts, validation badges, and exportable GPX route tracks. Download the Territory Run app and complete runs to unlock your telemetry history.',
+      highlights: ['Pace Splits & Distance', 'Captured Hex Telemetry', 'GPX Route Export'],
+      showUnlockCheck: true,
+    },
+  };
+
+  const renderLockedTab = (tabKey) => {
+    const cfg = LOCKED_TAB_DETAILS[tabKey] || LOCKED_TAB_DETAILS.run;
+    return (
+      <AppUnlockGate
+        badgeText={cfg.badgeText}
+        featureTitle={cfg.featureTitle}
+        featureSummary={cfg.featureSummary}
+        highlights={cfg.highlights}
+        userEmail={user?.email}
+        releaseState={releaseState}
+        onNavigateInstall={onNavigateInstall || onNavigateLanding}
+        onCheckActivation={
+          cfg.showUnlockCheck && isAuthenticatedMode ? () => verifyAppActivation(true) : undefined
+        }
+        isChecking={appActivation.checking}
+        activationMessage={appActivation.message}
+        showUnlockCheck={cfg.showUnlockCheck}
+      />
+    );
+  };
 
   // Style constants for tactical sub-views
   const tStyles = {
@@ -887,40 +688,6 @@ export default function Dashboard({
         )}
 
         {/* NOTIFICATION TOASTS */}
-        {claimToast && (
-          <div style={{
-            background: 'var(--accent-lime-bg)',
-            border: '1px solid var(--accent-lime)',
-            color: 'var(--accent-lime)',
-            padding: '10px 16px',
-            borderRadius: 8,
-            marginBottom: 16,
-            fontSize: '0.88rem',
-            fontWeight: 600,
-            display: 'flex',
-            alignItems: 'center',
-            gap: 8,
-          }}>
-            <span>⚡</span> {claimToast}
-          </div>
-        )}
-        {clanToast && (
-          <div style={{
-            background: 'rgba(56, 189, 248, 0.15)',
-            border: '1px solid #38bdf8',
-            color: '#38bdf8',
-            padding: '10px 16px',
-            borderRadius: 8,
-            marginBottom: 16,
-            fontSize: '0.88rem',
-            fontWeight: 600,
-            display: 'flex',
-            alignItems: 'center',
-            gap: 8,
-          }}>
-            <span>🛡️</span> {clanToast}
-          </div>
-        )}
         {gpxDownloaded && (
           <div style={{
             background: 'var(--accent-lime-bg)',
@@ -1502,963 +1269,104 @@ export default function Dashboard({
         )}
 
         {/* 2. APP-LOCKED RUN & TRACK TAB */}
-        {activeTab === 'run' && (
-          <div style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            minHeight: 'calc(100vh - 180px)',
-            padding: '20px 8px',
-          }}>
-            <div style={{
-              ...tStyles.card,
-              maxWidth: 560,
-              width: '100%',
-              padding: '36px 28px',
-              textAlign: 'center',
-              border: '1px solid var(--border-highlight)',
-              background: theme === 'dark'
-                ? 'radial-gradient(circle at 50% 0%, rgba(181, 255, 20, 0.1), var(--bg-card) 65%)'
-                : 'radial-gradient(circle at 50% 0%, rgba(132, 204, 22, 0.14), var(--bg-card) 65%)',
-              boxShadow: 'var(--card-shadow)',
-            }}>
-              <div
-                aria-hidden="true"
-                style={{
-                  width: 68,
-                  height: 68,
-                  borderRadius: '50%',
-                  background: 'var(--accent-lime-bg)',
-                  border: '1px solid var(--border-highlight)',
-                  color: 'var(--accent-lime)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  margin: '0 auto 18px auto',
-                }}
-              >
-                <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                  <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
-                  <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-                </svg>
-              </div>
-
-              <div
-                className="font-mono"
-                style={{
-                  display: 'inline-block',
-                  fontSize: '0.72rem',
-                  fontWeight: 700,
-                  letterSpacing: '0.1em',
-                  textTransform: 'uppercase',
-                  color: 'var(--accent-lime)',
-                  background: 'var(--accent-lime-bg)',
-                  padding: '4px 12px',
-                  borderRadius: 9999,
-                  marginBottom: 14,
-                }}
-              >
-                Mobile App Exclusive
-              </div>
-
-              <h2
-                className="font-heading"
-                style={{
-                  fontSize: '1.6rem',
-                  color: 'var(--text-primary)',
-                  margin: '0 0 12px 0',
-                  lineHeight: 1.1,
-                }}
-              >
-                UNLOCK LIVE RUNS ON THE MOBILE APP
-              </h2>
-
-              <p
-                style={{
-                  color: 'var(--text-secondary)',
-                  fontSize: '0.94rem',
-                  lineHeight: 1.6,
-                  maxWidth: '46ch',
-                  margin: '0 auto 22px auto',
-                }}
-              >
-                Live GPS route tracking, instant H3 hex claims, and real-time territory battles run on your phone&rsquo;s GPS sensors. Download the Run &amp; Conquer app to hit the streets and start conquering your neighborhood!
-              </p>
-
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'center',
-                  flexWrap: 'wrap',
-                  gap: 8,
-                  marginBottom: 26,
-                }}
-              >
-                {['Real-Time GPS Route', 'Resolution-11 Hex Claims', 'Anti-Cheat Verified'].map((item) => (
-                  <span
-                    key={item}
-                    className="font-mono"
-                    style={{
-                      fontSize: '0.74rem',
-                      color: 'var(--text-secondary)',
-                      background: 'var(--bg-secondary)',
-                      border: '1px solid var(--border-subtle)',
-                      padding: '5px 10px',
-                      borderRadius: 6,
-                    }}
-                  >
-                    ✓ {item}
-                  </span>
-                ))}
-              </div>
-
-              <div style={{ display: 'flex', justifyContent: 'center', flexWrap: 'wrap', gap: 10 }}>
-                {releaseState.kind === 'release' ? (
-                  <>
-                    <a
-                      href={`${apiOrigin}${releaseState.release.apkUrl}`}
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: 8,
-                        background: 'var(--accent-lime)',
-                        color: '#070907',
-                        border: 'none',
-                        padding: '12px 22px',
-                        borderRadius: 8,
-                        fontWeight: 800,
-                        fontSize: '0.92rem',
-                        textDecoration: 'none',
-                        boxShadow: '0 2px 12px var(--accent-lime-glow)',
-                      }}
-                    >
-                      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2">
-                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3" />
-                      </svg>
-                      <span>Download App (v{releaseState.release.versionName})</span>
-                    </a>
-                    <button
-                      type="button"
-                      onClick={onNavigateInstall || onNavigateLanding}
-                      style={{
-                        background: 'transparent',
-                        border: '1px solid var(--border-card)',
-                        color: 'var(--text-primary)',
-                        padding: '12px 18px',
-                        borderRadius: 8,
-                        fontWeight: 600,
-                        fontSize: '0.88rem',
-                        cursor: 'pointer',
-                      }}
-                    >
-                      Install Guide →
-                    </button>
-                  </>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={onNavigateInstall || onNavigateLanding}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: 8,
-                      background: 'var(--accent-lime)',
-                      color: '#070907',
-                      border: 'none',
-                      padding: '12px 24px',
-                      borderRadius: 8,
-                      fontWeight: 800,
-                      fontSize: '0.92rem',
-                      cursor: 'pointer',
-                      boxShadow: '0 2px 12px var(--accent-lime-glow)',
-                    }}
-                  >
-                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2">
-                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3" />
-                    </svg>
-                    <span>Download App</span>
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
-        )}
+        {activeTab === 'run' && renderLockedTab('run')}
 
         {/* 3. MAP & TERRITORIES TAB */}
-        {activeTab === 'map' && (
-          <div>
-            <div style={tStyles.header}>
-              <div>
-                <h2 style={tStyles.title} className="font-heading">TACTICAL SECTOR MAP & TERRITORY CONQUEST</h2>
-                <p style={tStyles.subtitle}>Resolution-11 Hex Grid · Sovereign Boundaries & Contested Perimeter</p>
-              </div>
-              <div style={tStyles.pillBar}>
-                <button
-                  type="button"
-                  style={tStyles.pill(mapFilter === 'all')}
-                  onClick={() => setMapFilter('all')}
-                >
-                  All Hexes (268)
-                </button>
-                <button
-                  type="button"
-                  style={tStyles.pill(mapFilter === 'allied')}
-                  onClick={() => setMapFilter('allied')}
-                >
-                  Allied (184)
-                </button>
-                <button
-                  type="button"
-                  style={tStyles.pill(mapFilter === 'contested')}
-                  onClick={() => setMapFilter('contested')}
-                >
-                  Contested (52)
-                </button>
-                <button
-                  type="button"
-                  style={tStyles.pill(mapFilter === 'rival')}
-                  onClick={() => setMapFilter('rival')}
-                >
-                  Rival (32)
-                </button>
-              </div>
-            </div>
-
-            <div style={tStyles.grid2}>
-              <div style={{ ...tStyles.card, display: 'flex', alignItems: 'center', gap: 14 }}>
-                <div style={{ width: 44, height: 44, borderRadius: 10, background: 'var(--accent-lime-bg)', color: 'var(--accent-lime)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2">
-                    <polygon points="12 2 21 7 21 17 12 22 3 17 3 7 12 2" />
-                  </svg>
-                </div>
-                <div>
-                  <div style={{ fontSize: '1.4rem', fontWeight: 700, color: 'var(--text-primary)' }}>268 Hexes</div>
-                  <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>Controlled Sovereign Cells</div>
-                </div>
-              </div>
-
-              <div style={{ ...tStyles.card, display: 'flex', alignItems: 'center', gap: 14 }}>
-                <div style={{ width: 44, height: 44, borderRadius: 10, background: 'rgba(245, 158, 11, 0.15)', color: '#f59e0b', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2">
-                    <circle cx="12" cy="12" r="10" />
-                    <line x1="12" y1="8" x2="12" y2="12" />
-                    <line x1="12" y1="16" x2="12.01" y2="16" />
-                  </svg>
-                </div>
-                <div>
-                  <div style={{ fontSize: '1.4rem', fontWeight: 700, color: 'var(--text-primary)' }}>14 Vulnerable</div>
-                  <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>Cooldown expiring in &lt; 2h</div>
-                </div>
-              </div>
-
-              <div style={{ ...tStyles.card, display: 'flex', alignItems: 'center', gap: 14 }}>
-                <div style={{ width: 44, height: 44, borderRadius: 10, background: 'var(--accent-lime-bg)', color: 'var(--accent-lime)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2">
-                    <polyline points="23 6 13.5 15.5 8.5 10.5 1 18" />
-                    <polyline points="17 6 23 6 23 12" />
-                  </svg>
-                </div>
-                <div>
-                  <div style={{ fontSize: '1.4rem', fontWeight: 700, color: 'var(--text-primary)' }}>+18 Today</div>
-                  <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>Allied Vanguard Expansion</div>
-                </div>
-              </div>
-
-              <div style={{ ...tStyles.card, display: 'flex', alignItems: 'center', gap: 14 }}>
-                <div style={{ width: 44, height: 44, borderRadius: 10, background: 'rgba(56, 189, 248, 0.15)', color: '#38bdf8', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2">
-                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                  </svg>
-                </div>
-                <div>
-                  <div style={{ fontSize: '1.4rem', fontWeight: 700, color: 'var(--text-primary)' }}>1.5x Shield</div>
-                  <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>Active Clan Defense Multiplier</div>
-                </div>
-              </div>
-            </div>
-
-            <div style={{ marginBottom: 16 }}>
-              <DashboardMap
-                theme={theme}
-                locationLabel={locationLabel}
-                onOpenLocationSelector={() => setIsLocationModalOpen(true)}
-              />
-            </div>
-          </div>
-        )}
-
-        {/* 4. CHALLENGES TAB */}
-        {activeTab === 'challenges' &&
-          (isAuthenticatedMode ? (
-            needsAppUnlock ? (
-              <AppUnlockGate
-                featureTitle="Unlock Operational Challenges"
-                featureSummary="Join daily sprint objectives, weekly hex raids, and clan challenges by downloading and signing into the Territory Run Android app."
-                userEmail={user?.email}
-                releaseState={releaseState}
-                onNavigateInstall={onNavigateInstall || onNavigateLanding}
-                onCheckActivation={() => verifyAppActivation(true)}
-                isChecking={appActivation.checking}
-                activationMessage={appActivation.message}
-              />
-            ) : (
-              <LiveChallengesPanel
-                challenges={liveBundle?.challenges || []}
-                onJoin={handleLiveJoinChallenge}
-                onLeave={handleLiveLeaveChallenge}
-                busyId={challengeBusyId}
-                styles={tStyles}
-              />
-            )
+        {activeTab === 'map' &&
+          (needsAppUnlock ? (
+            renderLockedTab('map')
           ) : (
             <div>
               <div style={tStyles.header}>
                 <div>
-                  <h2 style={tStyles.title} className="font-heading">OPERATIONAL CHALLENGES & OBJECTIVES</h2>
-                  <p style={tStyles.subtitle}>Conquer hexes, patrol tactical sectors, and claim XP and clan tokens</p>
+                  <h2 style={tStyles.title} className="font-heading">TACTICAL SECTOR MAP &amp; TERRITORY CONQUEST</h2>
+                  <p style={tStyles.subtitle}>Resolution-11 Hex Grid · Live Account Territory Overview</p>
                 </div>
-              <div style={tStyles.pillBar}>
-                <button
-                  type="button"
-                  style={tStyles.pill(challengeFilter === 'all')}
-                  onClick={() => setChallengeFilter('all')}
-                >
-                  All Ops ({challengesList.length})
-                </button>
-                <button
-                  type="button"
-                  style={tStyles.pill(challengeFilter === 'daily')}
-                  onClick={() => setChallengeFilter('daily')}
-                >
-                  Daily Ops
-                </button>
-                <button
-                  type="button"
-                  style={tStyles.pill(challengeFilter === 'weekly')}
-                  onClick={() => setChallengeFilter('weekly')}
-                >
-                  Weekly Blitz
-                </button>
-                <button
-                  type="button"
-                  style={tStyles.pill(challengeFilter === 'clan')}
-                  onClick={() => setChallengeFilter('clan')}
-                >
-                  Clan Ops
-                </button>
-                <button
-                  type="button"
-                  style={tStyles.pill(challengeFilter === 'completed')}
-                  onClick={() => setChallengeFilter('completed')}
-                >
-                  Claimed / Ready
-                </button>
+                <div style={tStyles.pillBar}>
+                  <button
+                    type="button"
+                    style={tStyles.pill(mapFilter === 'all')}
+                    onClick={() => setMapFilter('all')}
+                  >
+                    All Hexes ({liveBundle?.territory?.totalHexes ?? liveBundle?.territory?.hexes?.length ?? 0})
+                  </button>
+                  <button
+                    type="button"
+                    style={tStyles.pill(mapFilter === 'allied')}
+                    onClick={() => setMapFilter('allied')}
+                  >
+                    Owned
+                  </button>
+                </div>
+              </div>
+
+              <div style={{ marginBottom: 16 }}>
+                <DashboardMap
+                  theme={theme}
+                  locationLabel={locationLabel}
+                  onOpenLocationSelector={() => setIsLocationModalOpen(true)}
+                />
               </div>
             </div>
+          ))}
 
-            <div style={tStyles.grid2}>
-              {filteredChallenges.map((c) => {
-                const isClaimed = claimedChallenges.has(c.id);
-                return (
-                  <div key={c.id} style={{ ...tStyles.card, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
-                    <div>
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-                        <span style={{
-                          fontSize: '0.72rem',
-                          textTransform: 'uppercase',
-                          fontWeight: 700,
-                          letterSpacing: '0.05em',
-                          color: c.type === 'daily' ? 'var(--accent-lime)' : c.type === 'weekly' ? '#38bdf8' : '#f59e0b',
-                          background: 'rgba(255, 255, 255, 0.05)',
-                          padding: '3px 8px',
-                          borderRadius: 4,
-                        }}>
-                          {c.type === 'daily' ? '⚡ Daily Recon' : c.type === 'weekly' ? '🎯 Weekly Blitz' : '🛡️ Clan Objective'}
-                        </span>
-                        {c.deadline && (
-                          <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{c.deadline}</span>
-                        )}
-                      </div>
-
-                      <h3 style={{ fontSize: '1.05rem', color: 'var(--text-primary)', marginBottom: 6 }} className="font-heading">{c.title}</h3>
-                      <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginBottom: 12, lineHeight: 1.4 }}>{c.desc}</p>
-
-                      <div style={{ marginBottom: 12 }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem', marginBottom: 4 }}>
-                          <span style={{ color: 'var(--text-muted)' }}>Progress</span>
-                          <span className="font-mono" style={{ color: 'var(--text-primary)', fontWeight: 600 }}>{c.progress}</span>
-                        </div>
-                        <div style={{ height: 6, background: 'rgba(255, 255, 255, 0.1)', borderRadius: 3, overflow: 'hidden' }}>
-                          <div style={{ height: '100%', width: `${c.percent}%`, background: 'var(--accent-lime)' }} />
-                        </div>
-                      </div>
-                    </div>
-
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingTop: 12, borderTop: '1px solid var(--border-subtle)', marginTop: 8 }}>
-                      <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
-                        🎁 {c.reward}
-                      </span>
-                      {c.isCompleted && !isClaimed ? (
-                        <button
-                          type="button"
-                          onClick={() => handleClaimReward(c.id, c.xp)}
-                          style={{
-                            background: 'var(--accent-lime)',
-                            color: '#070907',
-                            border: 'none',
-                            padding: '6px 14px',
-                            borderRadius: 6,
-                            fontWeight: 700,
-                            fontSize: '0.78rem',
-                            cursor: 'pointer',
-                          }}
-                        >
-                          Claim {c.xp} XP
-                        </button>
-                      ) : isClaimed ? (
-                        <span style={{ fontSize: '0.78rem', color: 'var(--accent-lime)', fontWeight: 700 }}>
-                          ✓ Claimed
-                        </span>
-                      ) : (
-                        <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-                          In Progress
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
+        {/* 4. CHALLENGES TAB */}
+        {activeTab === 'challenges' &&
+          (needsAppUnlock ? (
+            renderLockedTab('challenges')
+          ) : (
+            <LiveChallengesPanel
+              challenges={liveBundle?.challenges || []}
+              onJoin={handleLiveJoinChallenge}
+              onLeave={handleLiveLeaveChallenge}
+              busyId={challengeBusyId}
+              styles={tStyles}
+            />
           ))}
 
         {/* 5. COMMUNITIES TAB */}
         {activeTab === 'communities' &&
-          (isAuthenticatedMode ? (
-            needsAppUnlock ? (
-              <AppUnlockGate
-                featureTitle="Unlock Runner Communities & Clans"
-                featureSummary="Create or join tactical runner squads, share invite codes, and see teammates' territory runs after logging into the Android app."
-                userEmail={user?.email}
-                releaseState={releaseState}
-                onNavigateInstall={onNavigateInstall || onNavigateLanding}
-                onCheckActivation={() => verifyAppActivation(true)}
-                isChecking={appActivation.checking}
-                activationMessage={appActivation.message}
-              />
-            ) : (
-              <LiveCommunitiesPanel
-                team={liveBundle?.team || null}
-                teamLeaderboard={liveBundle?.teamLeaderboard || []}
-                feed={liveBundle?.feed || []}
-                onCreateTeam={handleLiveCreateTeam}
-                onJoinTeam={handleLiveJoinTeam}
-                onLeaveTeam={handleLiveLeaveTeam}
-                busy={communityBusy}
-                errorMessage={communityError}
-                styles={tStyles}
-              />
-            )
+          (needsAppUnlock ? (
+            renderLockedTab('communities')
           ) : (
-            <div>
-              <div style={tStyles.header}>
-                <div>
-                  <h2 style={tStyles.title} className="font-heading">TACTICAL CLANS & RUNNER GUILDS</h2>
-                  <p style={tStyles.subtitle}>Enlist in regional runner clans, coordinate territory blitzes, and share live dispatch</p>
-                </div>
-              </div>
-
-            {/* ACTIVE CLAN HERO BANNER */}
-            <div style={{
-              background: 'linear-gradient(135deg, rgba(181, 255, 20, 0.12), rgba(7, 9, 7, 0.95))',
-              border: '1px solid var(--border-highlight)',
-              borderRadius: 12,
-              padding: '20px 24px',
-              marginBottom: 20,
-              display: 'flex',
-              flexWrap: 'wrap',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              gap: 16,
-            }}>
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6 }}>
-                  <span style={{ background: 'var(--accent-lime)', color: '#070907', padding: '2px 8px', borderRadius: 4, fontWeight: 800, fontSize: '0.72rem' }}>
-                    CURRENT CLAN
-                  </span>
-                  <span style={{ color: 'var(--accent-lime)', fontWeight: 600, fontSize: '0.85rem' }}>
-                    #1 Sector Sovereign
-                  </span>
-                </div>
-                <h3 className="font-heading" style={{ fontSize: '1.6rem', color: 'var(--text-primary)', margin: '0 0 4px 0' }}>
-                  {clansList.find((c) => c.id === joinedClanId)?.name || 'Vajra Clan'}
-                </h3>
-                <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', margin: 0 }}>
-                  &ldquo;{clansList.find((c) => c.id === joinedClanId)?.motto}&rdquo;
-                </p>
-              </div>
-
-              <div style={{ display: 'flex', gap: 20, flexWrap: 'wrap' }}>
-                <div>
-                  <div style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-                    {clansList.find((c) => c.id === joinedClanId)?.members}
-                  </div>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Active Runners</div>
-                </div>
-                <div>
-                  <div style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--accent-lime)' }}>
-                    {clansList.find((c) => c.id === joinedClanId)?.hexes}
-                  </div>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Hexes Controlled</div>
-                </div>
-                <div>
-                  <div style={{ fontSize: '1.25rem', fontWeight: 700, color: '#38bdf8' }}>
-                    {clansList.find((c) => c.id === joinedClanId)?.buff}
-                  </div>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Active Guild Buff</div>
-                </div>
-              </div>
-            </div>
-
-            {/* CLAN DIRECTORY & LIVE DISPATCH COLUMNS */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16 }}>
-              {/* Clan Directory */}
-              <div>
-                <h3 className="font-heading" style={{ fontSize: '1rem', color: 'var(--text-primary)', marginBottom: 12 }}>
-                  Sector Clan Directory
-                </h3>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  {clansList.map((clan) => {
-                    const isJoined = joinedClanId === clan.id;
-                    return (
-                      <div
-                        key={clan.id}
-                        style={{
-                          ...tStyles.card,
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          borderLeft: `4px solid ${clan.color}`,
-                        }}
-                      >
-                        <div>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                            <span style={{ fontWeight: 700, color: 'var(--text-primary)', fontSize: '0.95rem' }}>{clan.name}</span>
-                            <span style={{ fontSize: '0.72rem', background: 'rgba(255, 255, 255, 0.08)', padding: '2px 6px', borderRadius: 4, color: 'var(--text-secondary)' }}>
-                              Rank #{clan.rank}
-                            </span>
-                          </div>
-                          <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: 4 }}>
-                            {clan.members} Runners · {clan.hexes} Hexes · {clan.buff}
-                          </div>
-                        </div>
-
-                        <div>
-                          {isJoined ? (
-                            <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--accent-lime)', background: 'var(--accent-lime-bg)', padding: '6px 12px', borderRadius: 6 }}>
-                              ✓ Enlisted
-                            </span>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => handleJoinClan(clan.id, clan.name)}
-                              style={{
-                                background: 'transparent',
-                                border: '1px solid var(--border-subtle)',
-                                color: 'var(--text-primary)',
-                                padding: '6px 12px',
-                                borderRadius: 6,
-                                fontSize: '0.78rem',
-                                fontWeight: 600,
-                                cursor: 'pointer',
-                              }}
-                            >
-                              Join Clan
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Live Dispatch Feed */}
-              <div>
-                <h3 className="font-heading" style={{ fontSize: '1rem', color: 'var(--text-primary)', marginBottom: 12 }}>
-                  Live Clan Dispatch & Feed
-                </h3>
-
-                <form onSubmit={handlePostDispatch} style={{ display: 'flex', gap: 8, marginBottom: 14 }}>
-                  <input
-                    type="text"
-                    value={newPostText}
-                    onChange={(e) => setNewPostText(e.target.value)}
-                    placeholder="Broadcast tactical dispatch to clan..."
-                    style={{
-                      flex: 1,
-                      background: 'var(--bg-card)',
-                      border: '1px solid var(--border-subtle)',
-                      borderRadius: 8,
-                      padding: '8px 12px',
-                      color: 'var(--text-primary)',
-                      fontSize: '0.82rem',
-                    }}
-                  />
-                  <button
-                    type="submit"
-                    style={{
-                      background: 'var(--accent-lime)',
-                      color: '#070907',
-                      border: 'none',
-                      borderRadius: 8,
-                      padding: '8px 14px',
-                      fontWeight: 700,
-                      fontSize: '0.82rem',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    Broadcast
-                  </button>
-                </form>
-
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  {clanFeed.map((post) => (
-                    <div key={post.id} className="tactical-card" style={{ padding: 12 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                          <span style={{
-                            width: 26,
-                            height: 26,
-                            borderRadius: '50%',
-                            background: post.isUser ? 'var(--accent-lime-bg)' : 'rgba(255, 255, 255, 0.1)',
-                            color: post.isUser ? 'var(--accent-lime)' : 'var(--text-primary)',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            fontWeight: 700,
-                            fontSize: '0.75rem',
-                          }}>
-                            {post.avatar}
-                          </span>
-                          <span style={{ fontWeight: 600, fontSize: '0.85rem', color: 'var(--text-primary)' }}>
-                            {post.runner}
-                          </span>
-                          <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>[{post.clan}]</span>
-                        </div>
-                        <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>{post.time}</span>
-                      </div>
-                      <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
-                        {post.message}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </div>
+            <LiveCommunitiesPanel
+              team={liveBundle?.team || null}
+              teamLeaderboard={liveBundle?.teamLeaderboard || []}
+              feed={liveBundle?.feed || []}
+              onCreateTeam={handleLiveCreateTeam}
+              onJoinTeam={handleLiveJoinTeam}
+              onLeaveTeam={handleLiveLeaveTeam}
+              busy={communityBusy}
+              errorMessage={communityError}
+              styles={tStyles}
+            />
           ))}
 
         {/* 6. LEADERBOARD TAB */}
         {activeTab === 'leaderboard' &&
-          (isAuthenticatedMode ? (
-            needsAppUnlock ? (
-              <AppUnlockGate
-                featureTitle="Unlock Live Sector Leaderboards"
-                featureSummary="Compete globally and against followed runners by hexes held, distance, and verified runs once you sign into the Android app."
-                userEmail={user?.email}
-                releaseState={releaseState}
-                onNavigateInstall={onNavigateInstall || onNavigateLanding}
-                onCheckActivation={() => verifyAppActivation(true)}
-                isChecking={appActivation.checking}
-                activationMessage={appActivation.message}
-              />
-            ) : (
-              <LiveLeaderboardPanel
-                board={liveBundle?.leaderboard}
-                metric={lbFilter.metric}
-                scope={lbFilter.scope}
-                onChangeFilter={handleLeaderboardFilter}
-                onNavigateSettings={() => setActiveTab('settings')}
-                styles={tStyles}
-              />
-            )
+          (needsAppUnlock ? (
+            renderLockedTab('leaderboard')
           ) : (
-            <div>
-              <div style={tStyles.header}>
-                <div>
-                  <h2 style={tStyles.title} className="font-heading">REGIONAL & GLOBAL LEADERBOARD</h2>
-                  <p style={tStyles.subtitle}>Top sector runners ranked by verified distance, territory conquest, and velocity</p>
-                </div>
-              <div style={tStyles.pillBar}>
-                <button
-                  type="button"
-                  style={tStyles.pill(leaderboardScope === 'local')}
-                  onClick={() => setLeaderboardScope('local')}
-                >
-                  Bengaluru Sector
-                </button>
-                <button
-                  type="button"
-                  style={tStyles.pill(leaderboardScope === 'global')}
-                  onClick={() => setLeaderboardScope('global')}
-                >
-                  Global Top 100
-                </button>
-                <button
-                  type="button"
-                  style={tStyles.pill(leaderboardScope === 'clans')}
-                  onClick={() => setLeaderboardScope('clans')}
-                >
-                  Clan Rankings
-                </button>
-              </div>
-            </div>
-
-            {/* TOP 3 PODIUM */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 12, marginBottom: 20 }}>
-              {leaderboardUsers.slice(0, 3).map((runner) => (
-                <div
-                  key={runner.rank}
-                  style={{
-                    ...tStyles.card,
-                    textAlign: 'center',
-                    border: runner.isUser ? '1px solid var(--accent-lime)' : '1px solid var(--border-subtle)',
-                    background: runner.isUser ? 'rgba(181, 255, 20, 0.04)' : 'var(--bg-card)',
-                  }}
-                >
-                  <div style={{
-                    width: 32,
-                    height: 32,
-                    borderRadius: '50%',
-                    background: runner.rank === 1 ? '#eab308' : runner.rank === 2 ? '#94a3b8' : '#b45309',
-                    color: '#070907',
-                    fontWeight: 800,
-                    fontSize: '0.9rem',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    margin: '0 auto 10px auto',
-                  }}>
-                    {runner.rank}
-                  </div>
-                  <h3 className="font-heading" style={{ fontSize: '1.1rem', margin: '0 0 2px 0', color: 'var(--text-primary)' }}>
-                    {runner.name} {runner.isUser && <span style={{ color: 'var(--accent-lime)', fontSize: '0.8rem' }}>(You)</span>}
-                  </h3>
-                  <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginBottom: 10 }}>{runner.clan}</div>
-                  <div style={{ fontSize: '1.4rem', fontWeight: 800, color: 'var(--accent-lime)', fontFamily: 'var(--font-mono)' }}>
-                    {runner.distance}
-                  </div>
-                  <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: 4 }}>
-                    {runner.hexes} Hexes · {runner.pace} /km
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {/* FULL 10-RUNNER TABLE */}
-            <div style={tStyles.tableWrap}>
-              <table style={tStyles.table}>
-                <thead>
-                  <tr>
-                    <th style={tStyles.th}>Rank</th>
-                    <th style={tStyles.th}>Runner</th>
-                    <th style={tStyles.th}>Clan</th>
-                    <th style={tStyles.th}>Total Distance</th>
-                    <th style={tStyles.th}>Hexes Claimed</th>
-                    <th style={tStyles.th}>Avg Pace</th>
-                    <th style={tStyles.th}>Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {leaderboardUsers.map((u) => (
-                    <tr key={u.rank} style={u.isUser ? { background: 'var(--accent-lime-bg)' } : undefined}>
-                      <td style={tStyles.td}>
-                        <span style={{
-                          fontWeight: 700,
-                          color: u.rank <= 3 ? 'var(--accent-lime)' : 'var(--text-muted)',
-                        }}>
-                          #{u.rank}
-                        </span>
-                      </td>
-                      <td style={tStyles.td}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                          <span style={{
-                            width: 24,
-                            height: 24,
-                            borderRadius: '50%',
-                            background: u.isUser ? 'var(--accent-lime-bg)' : 'rgba(255, 255, 255, 0.08)',
-                            color: u.isUser ? 'var(--accent-lime)' : 'var(--text-primary)',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            fontSize: '0.72rem',
-                            fontWeight: 700,
-                          }}>
-                            {u.avatar}
-                          </span>
-                          <span style={{ fontWeight: u.isUser ? 700 : 500 }}>
-                            {u.name} {u.isUser && <span style={{ color: 'var(--accent-lime)', fontSize: '0.75rem' }}>(You)</span>}
-                          </span>
-                        </div>
-                      </td>
-                      <td style={{ ...tStyles.td, color: 'var(--text-secondary)' }}>{u.clan}</td>
-                      <td style={tStyles.td} className="font-mono">{u.distance}</td>
-                      <td style={tStyles.td} className="font-mono">{u.hexes} hexes</td>
-                      <td style={{ ...tStyles.td, color: 'var(--text-secondary)' }} className="font-mono">{u.pace} /km</td>
-                      <td style={tStyles.td}>
-                        <span style={{
-                          fontSize: '0.72rem',
-                          padding: '2px 6px',
-                          borderRadius: 4,
-                          background: 'rgba(181, 255, 20, 0.1)',
-                          color: 'var(--accent-lime)',
-                          fontWeight: 600,
-                        }}>
-                          Active Patrol
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
+            <LiveLeaderboardPanel
+              board={liveBundle?.leaderboard}
+              metric={lbFilter.metric}
+              scope={lbFilter.scope}
+              onChangeFilter={handleLeaderboardFilter}
+              onNavigateSettings={() => setActiveTab('settings')}
+              styles={tStyles}
+            />
           ))}
 
         {/* 7. ACTIVITY HISTORY TAB */}
         {activeTab === 'history' &&
-          (isAuthenticatedMode ? (
-            needsAppUnlock ? (
-              <AppUnlockGate
-                featureTitle="Unlock Verified Run History"
-                featureSummary="Inspect pace splits, captured hex counts, and export GPX telemetry routes once your account connects from the Android app."
-                userEmail={user?.email}
-                releaseState={releaseState}
-                onNavigateInstall={onNavigateInstall || onNavigateLanding}
-                onCheckActivation={() => verifyAppActivation(true)}
-                isChecking={appActivation.checking}
-                activationMessage={appActivation.message}
-              />
-            ) : (
-              <LiveHistoryPanel
-                runs={liveBundle?.runs || []}
-                onDownloadGpx={handleDownloadGpx}
-                styles={tStyles}
-              />
-            )
+          (needsAppUnlock ? (
+            renderLockedTab('history')
           ) : (
-            <div>
-              <div style={tStyles.header}>
-                <div>
-                  <h2 style={tStyles.title} className="font-heading">VERIFIED RUN TELEMETRY & LOGS</h2>
-                  <p style={tStyles.subtitle}>36 completed missions · 124.8 km covered · Full resolution-11 GPS telemetry</p>
-                </div>
-              </div>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              {pastRuns.map((run) => (
-                <div
-                  key={run.id}
-                  style={{
-                    ...tStyles.card,
-                    display: 'flex',
-                    flexWrap: 'wrap',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    gap: 14,
-                  }}
-                >
-                  <div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-                      <span style={{ fontWeight: 700, fontSize: '1rem', color: 'var(--text-primary)' }} className="font-heading">
-                        {run.title}
-                      </span>
-                      <span style={{ fontSize: '0.72rem', background: 'var(--accent-lime-bg)', color: 'var(--accent-lime)', padding: '2px 6px', borderRadius: 4, fontWeight: 600 }}>
-                        {run.status}
-                      </span>
-                    </div>
-                    <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-                      {run.date} · Route: {run.sector}
-                    </div>
-                  </div>
-
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 20, flexWrap: 'wrap' }}>
-                    <div>
-                      <div className="font-mono" style={{ fontSize: '1.1rem', fontWeight: 700, color: 'var(--accent-lime)' }}>
-                        {run.distance}
-                      </div>
-                      <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Distance</div>
-                    </div>
-
-                    <div>
-                      <div className="font-mono" style={{ fontSize: '1.1rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-                        {run.duration}
-                      </div>
-                      <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Duration</div>
-                    </div>
-
-                    <div>
-                      <div className="font-mono" style={{ fontSize: '1.1rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-                        {run.pace}
-                      </div>
-                      <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Pace</div>
-                    </div>
-
-                    <div>
-                      <div className="font-mono" style={{ fontSize: '1.1rem', fontWeight: 700, color: '#38bdf8' }}>
-                        +{run.hexes}
-                      </div>
-                      <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Hexes Claimed</div>
-                    </div>
-
-                    <div style={{ display: 'flex', gap: 8 }}>
-                      <button
-                        type="button"
-                        onClick={() => handleDownloadGpx(run)}
-                        style={{
-                          background: 'var(--bg-card)',
-                          border: '1px solid var(--border-subtle)',
-                          color: 'var(--text-primary)',
-                          padding: '6px 12px',
-                          borderRadius: 6,
-                          fontSize: '0.78rem',
-                          fontWeight: 600,
-                          cursor: 'pointer',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 6,
-                        }}
-                      >
-                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2">
-                          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3" />
-                        </svg>
-                        GPX
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setActiveTab('map')}
-                        style={{
-                          background: 'var(--accent-lime-bg)',
-                          border: '1px solid var(--accent-lime)',
-                          color: 'var(--accent-lime)',
-                          padding: '6px 12px',
-                          borderRadius: 6,
-                          fontSize: '0.78rem',
-                          fontWeight: 600,
-                          cursor: 'pointer',
-                        }}
-                      >
-                        View Map →
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
+            <LiveHistoryPanel
+              runs={liveBundle?.runs || []}
+              onDownloadGpx={handleDownloadGpx}
+              styles={tStyles}
+            />
           ))}
 
         {/* 8. SETTINGS TAB */}

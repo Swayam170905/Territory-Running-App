@@ -38,58 +38,60 @@ describe('Dashboard Component', () => {
     expect(handleLogout).toHaveBeenCalledTimes(1);
   });
 
-  it('navigates to Map & Territories view', async () => {
-    render(<Dashboard theme="dark" onToggleTheme={() => {}} onNavigateLanding={() => {}} />);
-    const mapNavBtn = screen.getByRole('button', { name: /Map & Territories/i });
-    await userEvent.click(mapNavBtn);
-    expect(screen.getByText(/TACTICAL SECTOR MAP & TERRITORY CONQUEST/i)).toBeInTheDocument();
-    expect(screen.getByText('All Hexes (268)')).toBeInTheDocument();
-    expect(screen.getByText('14 Vulnerable')).toBeInTheDocument();
-  });
+  it.each([
+    {
+      label: 'Map & Territories',
+      buttonPattern: /^Map & Territories$/i,
+      headingPattern: /UNLOCK TACTICAL SECTOR MAP & HEX CONQUEST/i,
+      messagePattern: /resolution-11 hex boundaries/i,
+    },
+    {
+      label: 'Challenges',
+      buttonPattern: /^Challenges$/i,
+      headingPattern: /UNLOCK OPERATIONAL CHALLENGES & OBJECTIVES/i,
+      messagePattern: /daily sprint missions/i,
+    },
+    {
+      label: 'Communities',
+      buttonPattern: /^Communities$/i,
+      headingPattern: /UNLOCK RUNNER COMMUNITIES & CLANS/i,
+      messagePattern: /regional runner squads/i,
+    },
+    {
+      label: 'Leaderboard',
+      buttonPattern: /^Leaderboard$/i,
+      headingPattern: /UNLOCK REGIONAL & GLOBAL LEADERBOARDS/i,
+      messagePattern: /city-wide and global rankings/i,
+    },
+    {
+      label: 'Activity History',
+      buttonPattern: /^Activity History$/i,
+      headingPattern: /UNLOCK VERIFIED RUN HISTORY & GPX LOGS/i,
+      messagePattern: /pace splits, captured hex counts/i,
+    },
+  ])(
+    'locks $label with its respective message and Download App CTA when app is not linked',
+    async ({ buttonPattern, headingPattern, messagePattern }) => {
+      vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+      const handleNavigateInstall = vi.fn();
+      render(
+        <Dashboard
+          theme="dark"
+          onToggleTheme={() => {}}
+          onNavigateLanding={() => {}}
+          onNavigateInstall={handleNavigateInstall}
+        />
+      );
 
-  it('navigates to Challenges view and allows claiming completed ops', async () => {
-    render(<Dashboard theme="dark" onToggleTheme={() => {}} onNavigateLanding={() => {}} />);
-    const challengesNavBtn = screen.getByRole('button', { name: /^Challenges$/i });
-    await userEvent.click(challengesNavBtn);
-    expect(screen.getByText(/OPERATIONAL CHALLENGES & OBJECTIVES/i)).toBeInTheDocument();
-    expect(screen.getByText('Morning Recon Sprint')).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: buttonPattern }));
+      expect(screen.getByText(headingPattern)).toBeInTheDocument();
+      expect(screen.getByText(messagePattern)).toBeInTheDocument();
 
-    const claimBtn = screen.getByRole('button', { name: /Claim 300 XP/i });
-    expect(claimBtn).toBeInTheDocument();
-    await userEvent.click(claimBtn);
-    expect(screen.getByText(/Claimed \+300 XP! Tactical reward unlocked/i)).toBeInTheDocument();
-  });
-
-  it('navigates to Communities view and allows joining another clan', async () => {
-    render(<Dashboard theme="dark" onToggleTheme={() => {}} onNavigateLanding={() => {}} />);
-    const communitiesNavBtn = screen.getByRole('button', { name: /^Communities$/i });
-    await userEvent.click(communitiesNavBtn);
-    expect(screen.getByText(/TACTICAL CLANS & RUNNER GUILDS/i)).toBeInTheDocument();
-    expect(screen.getByText('Bengaluru Striders')).toBeInTheDocument();
-
-    const joinBtn = screen.getAllByRole('button', { name: /Join Clan/i })[0];
-    await userEvent.click(joinBtn);
-    expect(screen.getByText(/Enlisted into Bengaluru Striders!/i)).toBeInTheDocument();
-  });
-
-  it('navigates to Leaderboard view and renders podium rankings', async () => {
-    render(<Dashboard theme="dark" onToggleTheme={() => {}} onNavigateLanding={() => {}} />);
-    const leaderboardNavBtn = screen.getByRole('button', { name: /^Leaderboard$/i });
-    await userEvent.click(leaderboardNavBtn);
-    expect(screen.getByText(/REGIONAL & GLOBAL LEADERBOARD/i)).toBeInTheDocument();
-    expect(screen.getByText('Bengaluru Sector')).toBeInTheDocument();
-    expect(screen.getByText('Global Top 100')).toBeInTheDocument();
-  });
-
-  it('navigates to Activity History view and displays verified telemetry runs', async () => {
-    render(<Dashboard theme="dark" onToggleTheme={() => {}} onNavigateLanding={() => {}} />);
-    const historyNavBtn = screen.getByRole('button', { name: /^Activity History$/i });
-    await userEvent.click(historyNavBtn);
-    expect(screen.getByText(/VERIFIED RUN TELEMETRY & LOGS/i)).toBeInTheDocument();
-    expect(screen.getByText('Evening Sector Conquest')).toBeInTheDocument();
-    expect(screen.getByText('Morning Campus Recon')).toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: /GPX/i })).toHaveLength(5);
-  });
+      const downloadBtn = await screen.findByRole('button', { name: /Download App/i });
+      await userEvent.click(downloadBtn);
+      expect(handleNavigateInstall).toHaveBeenCalledTimes(1);
+    }
+  );
 
   it('navigates to Settings view and executes onLogout from settings', async () => {
     const handleLogout = vi.fn();
@@ -242,22 +244,26 @@ describe('Dashboard Component', () => {
     expect(await screen.findByRole('region', { name: /Android App Activation/i })).toBeInTheDocument();
     expect(screen.getByText('Locked')).toBeInTheDocument();
 
+    // Locked Map & Territories
+    await userEvent.click(screen.getByRole('button', { name: /^Map & Territories$/i }));
+    expect(await screen.findByText(/UNLOCK TACTICAL SECTOR MAP & HEX CONQUEST/i)).toBeInTheDocument();
+
     // Locked Communities
     await userEvent.click(screen.getByRole('button', { name: /^Communities$/i }));
-    expect(await screen.findByText(/Unlock Runner Communities & Clans/i)).toBeInTheDocument();
+    expect(await screen.findByText(/UNLOCK RUNNER COMMUNITIES & CLANS/i)).toBeInTheDocument();
     expect(screen.queryByText('Bengaluru Striders')).not.toBeInTheDocument();
 
     // Locked Leaderboard
     await userEvent.click(screen.getByRole('button', { name: /^Leaderboard$/i }));
-    expect(await screen.findByText(/Unlock Live Sector Leaderboards/i)).toBeInTheDocument();
+    expect(await screen.findByText(/UNLOCK REGIONAL & GLOBAL LEADERBOARDS/i)).toBeInTheDocument();
 
     // Locked Challenges
     await userEvent.click(screen.getByRole('button', { name: /^Challenges$/i }));
-    expect(await screen.findByText(/Unlock Operational Challenges/i)).toBeInTheDocument();
+    expect(await screen.findByText(/UNLOCK OPERATIONAL CHALLENGES & OBJECTIVES/i)).toBeInTheDocument();
 
     // Locked Activity History -> simulate user logging into Android app and clicking Verify App Login
     await userEvent.click(screen.getByRole('button', { name: /^Activity History$/i }));
-    expect(await screen.findByText(/Unlock Verified Run History/i)).toBeInTheDocument();
+    expect(await screen.findByText(/UNLOCK VERIFIED RUN HISTORY & GPX LOGS/i)).toBeInTheDocument();
 
     hasAndroidSession = true;
     await userEvent.click(screen.getByRole('button', { name: /Verify App Login/i }));
@@ -265,6 +271,9 @@ describe('Dashboard Component', () => {
     await waitFor(() =>
       expect(screen.getByText(/Your Android app is connected!/i)).toBeInTheDocument()
     );
+
+    await userEvent.click(screen.getByRole('button', { name: /^Map & Territories$/i }));
+    expect(await screen.findByText('All Hexes (12)')).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: /^Communities$/i }));
     expect(await screen.findByText('Apex Pacers')).toBeInTheDocument();

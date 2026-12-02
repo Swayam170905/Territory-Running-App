@@ -1,12 +1,13 @@
 import { apiOrigin } from '../hooks/useRelease.js';
 
 /**
- * Reusable lock screen shown when an authenticated web-only runner opens a feature
- * that requires downloading and signing into the Android mobile app first.
+ * Reusable lock screen shown for components that require the Android mobile app.
  */
 export default function AppUnlockGate({
+  badgeText = 'LOCKED · ANDROID APP REQUIRED',
   featureTitle,
   featureSummary,
+  highlights = [],
   userEmail,
   releaseState,
   onNavigateInstall,
@@ -16,6 +17,7 @@ export default function AppUnlockGate({
   showUnlockCheck = true,
 }) {
   const readyRelease = releaseState?.kind === 'release' ? releaseState.release : null;
+  const canVerifySession = showUnlockCheck && Boolean(onCheckActivation);
 
   return (
     <div style={{ padding: '16px 0' }}>
@@ -24,18 +26,19 @@ export default function AppUnlockGate({
           background: 'var(--bg-card)',
           border: '1px solid var(--border-highlight)',
           borderRadius: 16,
-          padding: '44px 24px',
-          maxWidth: 640,
+          padding: '40px 24px',
+          maxWidth: 620,
           margin: '20px auto',
           textAlign: 'center',
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
-          gap: 16,
-          boxShadow: '0 12px 36px rgba(0, 0, 0, 0.28)',
+          gap: 14,
+          boxShadow: 'var(--card-shadow)',
         }}
       >
         <div
+          aria-hidden="true"
           style={{
             width: 68,
             height: 68,
@@ -55,7 +58,8 @@ export default function AppUnlockGate({
             fill="none"
             stroke="currentColor"
             strokeWidth="2.2"
-            aria-hidden="true"
+            strokeLinecap="round"
+            strokeLinejoin="round"
           >
             <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
             <path d="M7 11V7a5 5 0 0 1 10 0v4" />
@@ -76,7 +80,7 @@ export default function AppUnlockGate({
             fontWeight: 700,
           }}
         >
-          {showUnlockCheck ? 'LOCKED · ANDROID APP LOGIN REQUIRED' : 'MOBILE APP EXCLUSIVE'}
+          {badgeText}
         </span>
 
         <h2
@@ -86,7 +90,7 @@ export default function AppUnlockGate({
             fontWeight: 800,
             color: 'var(--text-primary)',
             margin: 0,
-            lineHeight: 1.2,
+            lineHeight: 1.15,
           }}
         >
           {featureTitle}
@@ -94,17 +98,46 @@ export default function AppUnlockGate({
 
         <p
           style={{
-            fontSize: '0.95rem',
+            fontSize: '0.94rem',
             color: 'var(--text-secondary)',
             lineHeight: 1.55,
-            maxWidth: 480,
+            maxWidth: '48ch',
             margin: 0,
           }}
         >
           {featureSummary}
         </p>
 
-        {showUnlockCheck && (
+        {highlights.length > 0 && (
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'center',
+              flexWrap: 'wrap',
+              gap: 8,
+              marginTop: 2,
+            }}
+          >
+            {highlights.map((item) => (
+              <span
+                key={item}
+                className="font-mono"
+                style={{
+                  fontSize: '0.74rem',
+                  color: 'var(--text-secondary)',
+                  background: 'var(--bg-secondary)',
+                  border: '1px solid var(--border-subtle)',
+                  padding: '5px 10px',
+                  borderRadius: 6,
+                }}
+              >
+                ✓ {item}
+              </span>
+            ))}
+          </div>
+        )}
+
+        {canVerifySession && (
           <div
             style={{
               width: '100%',
@@ -134,8 +167,7 @@ export default function AppUnlockGate({
               .
             </div>
             <div>
-              3. Come back here and click <strong>Verify App Login</strong> to unlock Communities,
-              Leaderboard, Challenges &amp; Activity History.
+              3. Return here and click <strong>Verify App Login</strong> to unlock your live stats.
             </div>
           </div>
         )}
@@ -162,7 +194,7 @@ export default function AppUnlockGate({
           style={{
             display: 'flex',
             flexWrap: 'wrap',
-            gap: 12,
+            gap: 10,
             justifyContent: 'center',
             marginTop: 6,
           }}
@@ -186,6 +218,9 @@ export default function AppUnlockGate({
                 boxShadow: '0 2px 12px var(--accent-lime-glow)',
               }}
             >
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3" />
+              </svg>
               <span>Download App (v{readyRelease.versionName})</span>
             </a>
           ) : (
@@ -208,11 +243,14 @@ export default function AppUnlockGate({
                 boxShadow: '0 2px 12px var(--accent-lime-glow)',
               }}
             >
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3" />
+              </svg>
               <span>Download App</span>
             </button>
           )}
 
-          {showUnlockCheck && onCheckActivation && (
+          {canVerifySession && (
             <button
               type="button"
               onClick={onCheckActivation}
