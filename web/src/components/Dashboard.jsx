@@ -1,8 +1,27 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import ThemeToggle from './ThemeToggle.jsx';
 import DashboardMap from './DashboardMap.jsx';
 import LocationSelectorModal from './LocationSelectorModal.jsx';
+import AccountSecurityPanel from './AccountSecurityPanel.jsx';
+import AppUnlockGate from './AppUnlockGate.jsx';
+import {
+  LiveChallengesPanel,
+  LiveCommunitiesPanel,
+  LiveLeaderboardPanel,
+  LiveHistoryPanel,
+} from './AppUnlockedPanels.jsx';
 import useRelease, { apiOrigin } from '../hooks/useRelease.js';
+import { getSession } from '../services/sessionStore.js';
+import {
+  checkAndroidAppActivation,
+  fetchDashboardLiveBundle,
+  fetchLeaderboardBoard,
+  createRunnerTeam,
+  joinTeamByCode,
+  leaveRunnerTeam,
+  joinChallengeById,
+  leaveChallengeById,
+} from '../services/dashboardService.js';
 
 export default function Dashboard({
   theme,
@@ -14,9 +33,151 @@ export default function Dashboard({
   profile,
 }) {
   const { state: releaseState } = useRelease();
+  const isAuthenticatedMode = Boolean(user?.id) || Boolean(getSession());
   const [activeTab, setActiveTab] = useState('dashboard');
   const [searchQuery, setSearchQuery] = useState('');
   const [isLocationModalOpen, setIsLocationModalOpen] = useState(false);
+
+  // Android App Activation & live synced state (authenticated users unlock app-linked tabs once logged in on Android)
+  const [appActivation, setAppActivation] = useState(() => ({
+    checked: !isAuthenticatedMode,
+    activated: !isAuthenticatedMode,
+    checking: isAuthenticatedMode,
+    message: '',
+    latestAndroidDevice: null,
+  }));
+  const [liveBundle, setLiveBundle] = useState(null);
+  const [lbFilter, setLbFilter] = useState({ metric: 'hexes', scope: 'global' });
+  const [communityBusy, setCommunityBusy] = useState(false);
+  const [communityError, setCommunityError] = useState('');
+  const [challengeBusyId, setChallengeBusyId] = useState('');
+
+  const loadLiveBundle = useCallback(async () => {
+    try {
+      const data = await fetchDashboardLiveBundle();
+      setLiveBundle(data);
+    } catch {
+      // Keep UI resilient if individual dashboard endpoints are unavailable
+    }
+  }, []);
+
+  const verifyAppActivation = useCallback(async (manual = false) => {
+    if (!isAuthenticatedMode) return;
+    setAppActivation((prev) => ({
+      ...prev,
+      checking: true,
+      message: manual ? 'Checking your account sessions for Android app login...' : prev.message,
+    }));
+    try {
+      const status = await checkAndroidAppActivation();
+      setAppActivation({
+        checked: true,
+        activated: status.activated,
+        checking: false,
+        latestAndroidDevice: status.latestAndroidDevice,
+        message: status.activated
+          ? manual
+            ? `Unlocked! Verified ${status.latestAndroidDevice || 'Android app activity'} on your account.`
+            : ''
+          : manual
+            ? 'No Android app login found yet. Sign into the APK on your phone, then click Verify App Login.'
+            : '',
+      });
+      if (status.activated) {
+        await loadLiveBundle();
+      }
+    } catch {
+      setAppActivation((prev) => ({
+        ...prev,
+        checked: true,
+        checking: false,
+        message: manual ? 'Could not verify app session right now. Please try again.' : '',
+      }));
+    }
+  }, [isAuthenticatedMode, loadLiveBundle]);
+
+  useEffect(() => {
+    if (!isAuthenticatedMode) return;
+    verifyAppActivation(false);
+  }, [isAuthenticatedMode, verifyAppActivation]);
+
+  const handleLeaderboardFilter = async ({ metric, scope }) => {
+    setLbFilter({ metric, scope });
+    try {
+      const board = await fetchLeaderboardBoard({ metric, period: 'all', scope, limit: 20 });
+      setLiveBundle((prev) => ({ ...(prev || {}), leaderboard: board }));
+    } catch {
+      // Keep current board on transient error
+    }
+  };
+
+  const handleLiveCreateTeam = async ({ name }) => {
+    setCommunityBusy(true);
+    setCommunityError('');
+    try {
+      const res = await createRunnerTeam({ name });
+      setLiveBundle((prev) => ({ ...(prev || {}), team: res.team }));
+      await loadLiveBundle();
+    } catch (err) {
+      setCommunityError(err?.message || 'Could not create team.');
+    } finally {
+      setCommunityBusy(false);
+    }
+  };
+
+  const handleLiveJoinTeam = async (code) => {
+    setCommunityBusy(true);
+    setCommunityError('');
+    try {
+      const res = await joinTeamByCode(code);
+      setLiveBundle((prev) => ({ ...(prev || {}), team: res.team }));
+      await loadLiveBundle();
+    } catch (err) {
+      setCommunityError(err?.message || 'Could not join team with that code.');
+    } finally {
+      setCommunityBusy(false);
+    }
+  };
+
+  const handleLiveLeaveTeam = async () => {
+    setCommunityBusy(true);
+    setCommunityError('');
+    try {
+      await leaveRunnerTeam();
+      setLiveBundle((prev) => ({ ...(prev || {}), team: null }));
+      await loadLiveBundle();
+    } catch (err) {
+      setCommunityError(err?.message || 'Could not leave team.');
+    } finally {
+      setCommunityBusy(false);
+    }
+  };
+
+  const handleLiveJoinChallenge = async (id) => {
+    setChallengeBusyId(id);
+    try {
+      const res = await joinChallengeById(id);
+      setLiveBundle((prev) => ({
+        ...(prev || {}),
+        challenges: (prev?.challenges || []).map((c) => (c.id === id ? res.challenge : c)),
+      }));
+    } finally {
+      setChallengeBusyId('');
+    }
+  };
+
+  const handleLiveLeaveChallenge = async (id) => {
+    setChallengeBusyId(id);
+    try {
+      const res = await leaveChallengeById(id);
+      setLiveBundle((prev) => ({
+        ...(prev || {}),
+        challenges: (prev?.challenges || []).map((c) => (c.id === id ? res.challenge : c)),
+      }));
+    } finally {
+      setChallengeBusyId('');
+    }
+  };
 
   // Tactical sub-view states
   const [mapFilter, setMapFilter] = useState('all');
@@ -120,14 +281,16 @@ export default function Dashboard({
     ? `${currentLocation.city}, ${currentLocation.country === 'India' ? 'IN' : currentLocation.country}`
     : (currentLocation?.coords ? `${currentLocation.coords.latitude.toFixed(2)}, ${currentLocation.coords.longitude.toFixed(2)}` : 'Bengaluru, IN');
 
+  const needsAppUnlock = isAuthenticatedMode && !appActivation.activated;
+
   const navItems = [
     { id: 'dashboard', label: 'Dashboard', icon: 'home' },
     { id: 'run', label: 'Run & Track', icon: 'run', locked: true },
     { id: 'map', label: 'Map & Territories', icon: 'map' },
-    { id: 'challenges', label: 'Challenges', icon: 'trophy' },
-    { id: 'communities', label: 'Communities', icon: 'group' },
-    { id: 'leaderboard', label: 'Leaderboard', icon: 'chart' },
-    { id: 'history', label: 'Activity History', icon: 'clock' },
+    { id: 'challenges', label: 'Challenges', icon: 'trophy', locked: needsAppUnlock },
+    { id: 'communities', label: 'Communities', icon: 'group', locked: needsAppUnlock },
+    { id: 'leaderboard', label: 'Leaderboard', icon: 'chart', locked: needsAppUnlock },
+    { id: 'history', label: 'Activity History', icon: 'clock', locked: needsAppUnlock },
   ];
 
   const leaderboardUsers = [
@@ -779,6 +942,91 @@ export default function Dashboard({
         {/* 1. DEFAULT OVERVIEW / DASHBOARD TAB */}
         {activeTab === 'dashboard' && (
           <>
+            {isAuthenticatedMode && !appActivation.activated && (
+              <div
+                role="region"
+                aria-label="Android App Activation"
+                style={{
+                  background: 'var(--bg-card)',
+                  border: '1px solid var(--border-highlight)',
+                  borderRadius: 12,
+                  padding: '14px 18px',
+                  marginBottom: 16,
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 12,
+                }}
+              >
+                <div style={{ flex: '1 1 280px' }}>
+                  <div className="font-mono" style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--accent-lime)', textTransform: 'uppercase' }}>
+                    LOCKED · SIGN IN ON ANDROID APP TO UNLOCK
+                  </div>
+                  <div className="font-heading" style={{ fontSize: '1.02rem', fontWeight: 700, color: 'var(--text-primary)', marginTop: 2 }}>
+                    Communities, Leaderboard, Challenges &amp; History unlock after mobile login
+                  </div>
+                  <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginTop: 2 }}>
+                    {appActivation.message ||
+                      'Download the APK and log in with this account on Android, then click Verify App Login.'}
+                  </div>
+                </div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  {releaseState.kind === 'release' ? (
+                    <a
+                      href={`${apiOrigin}${releaseState.release.apkUrl}`}
+                      download
+                      style={{
+                        padding: '9px 14px',
+                        borderRadius: 8,
+                        background: 'var(--accent-lime)',
+                        color: '#070907',
+                        fontWeight: 800,
+                        fontSize: '0.82rem',
+                        textDecoration: 'none',
+                      }}
+                    >
+                      Download App (v{releaseState.release.versionName})
+                    </a>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={onNavigateInstall || onNavigateLanding}
+                      style={{
+                        padding: '9px 14px',
+                        borderRadius: 8,
+                        background: 'var(--accent-lime)',
+                        color: '#070907',
+                        border: 'none',
+                        fontWeight: 800,
+                        fontSize: '0.82rem',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Download App
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => verifyAppActivation(true)}
+                    disabled={appActivation.checking}
+                    style={{
+                      padding: '9px 14px',
+                      borderRadius: 8,
+                      background: 'transparent',
+                      color: 'var(--text-primary)',
+                      border: '1px solid var(--border-subtle)',
+                      fontWeight: 700,
+                      fontSize: '0.82rem',
+                      cursor: appActivation.checking ? 'wait' : 'pointer',
+                    }}
+                  >
+                    {appActivation.checking ? 'Checking...' : 'Verify App Login'}
+                  </button>
+                </div>
+              </div>
+            )}
+
             {/* 5 TOP METRIC CARDS */}
             <div className="dashboard-stats-grid">
               <div className="stat-card">
@@ -790,7 +1038,11 @@ export default function Dashboard({
                   </svg>
                 </div>
                 <div className="stat-content">
-                  <div className="stat-value font-heading">124.8 km</div>
+                  <div className="stat-value font-heading">
+                    {isAuthenticatedMode
+                      ? `${(((liveBundle?.overview?.lifetime?.distanceM) ?? 0) / 1000).toFixed(2)} km`
+                      : '124.8 km'}
+                  </div>
                   <div className="stat-label">Total Distance</div>
                 </div>
               </div>
@@ -802,7 +1054,9 @@ export default function Dashboard({
                   </svg>
                 </div>
                 <div className="stat-content">
-                  <div className="stat-value font-heading">36</div>
+                  <div className="stat-value font-heading">
+                    {isAuthenticatedMode ? String(liveBundle?.overview?.lifetime?.runs ?? 0) : '36'}
+                  </div>
                   <div className="stat-label">Total Runs</div>
                 </div>
               </div>
@@ -815,7 +1069,16 @@ export default function Dashboard({
                   </svg>
                 </div>
                 <div className="stat-content">
-                  <div className="stat-value font-heading">268</div>
+                  <div className="stat-value font-heading">
+                    {isAuthenticatedMode
+                      ? String(
+                          liveBundle?.territory?.hexes?.length ??
+                            liveBundle?.territory?.totalHexes ??
+                            liveBundle?.territory?.count ??
+                            0
+                        )
+                      : '268'}
+                  </div>
                   <div className="stat-label">Territories Owned</div>
                 </div>
               </div>
@@ -828,7 +1091,15 @@ export default function Dashboard({
                   </svg>
                 </div>
                 <div className="stat-content">
-                  <div className="stat-value font-heading">#3</div>
+                  <div className="stat-value font-heading">
+                    {isAuthenticatedMode
+                      ? needsAppUnlock
+                        ? 'Locked'
+                        : liveBundle?.leaderboard?.me?.rank
+                          ? `#${liveBundle.leaderboard.me.rank}`
+                          : '—'
+                      : '#3'}
+                  </div>
                   <div className="stat-label">Global Rank</div>
                 </div>
               </div>
@@ -872,79 +1143,151 @@ export default function Dashboard({
                   tabIndex={0}
                 >
                   <div className="challenge-card-header">
-                    <span className="challenge-tag font-mono">⚡ Active Challenge</span>
+                    <span className="challenge-tag font-mono">
+                      {needsAppUnlock ? '🔒 Challenges Locked' : '⚡ Active Challenge'}
+                    </span>
                   </div>
                   <div className="challenge-body">
-                    <div className="challenge-title-row">
-                      <span className="challenge-title font-heading">Conquer 25 Hexes</span>
-                      <span className="challenge-progress-count font-mono">14 / 25</span>
-                    </div>
-                    <div className="challenge-progress-track">
-                      <div className="challenge-progress-bar" style={{ width: '56%' }} />
-                    </div>
-                    <div className="challenge-footer">
-                      <span className="challenge-deadline">
-                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2">
-                          <circle cx="12" cy="12" r="10" />
-                          <polyline points="12 6 12 12 16 14" />
-                        </svg>
-                        3 days left
-                      </span>
-                      <span className="challenge-arrow">→</span>
-                    </div>
+                    {isAuthenticatedMode ? (
+                      needsAppUnlock ? (
+                        <p style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', margin: '6px 0' }}>
+                          Download and sign into the Android app to join and track active challenges.
+                        </p>
+                      ) : liveBundle?.challenges?.[0] ? (
+                        <>
+                          <div className="challenge-title-row">
+                            <span className="challenge-title font-heading">{liveBundle.challenges[0].title}</span>
+                            <span className="challenge-progress-count font-mono">
+                              {liveBundle.challenges[0].progress ?? 0} / {liveBundle.challenges[0].targetValue}
+                            </span>
+                          </div>
+                          <div className="challenge-progress-track">
+                            <div
+                              className="challenge-progress-bar"
+                              style={{
+                                width: `${Math.min(
+                                  100,
+                                  Math.round(
+                                    ((liveBundle.challenges[0].progress || 0) /
+                                      Math.max(1, liveBundle.challenges[0].targetValue)) *
+                                      100
+                                  )
+                                )}%`,
+                              }}
+                            />
+                          </div>
+                        </>
+                      ) : (
+                        <p style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', margin: '6px 0' }}>
+                          Open Challenges to join an active community objective.
+                        </p>
+                      )
+                    ) : (
+                      <>
+                        <div className="challenge-title-row">
+                          <span className="challenge-title font-heading">Conquer 25 Hexes</span>
+                          <span className="challenge-progress-count font-mono">14 / 25</span>
+                        </div>
+                        <div className="challenge-progress-track">
+                          <div className="challenge-progress-bar" style={{ width: '56%' }} />
+                        </div>
+                        <div className="challenge-footer">
+                          <span className="challenge-deadline">
+                            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2">
+                              <circle cx="12" cy="12" r="10" />
+                              <polyline points="12 6 12 12 16 14" />
+                            </svg>
+                            3 days left
+                          </span>
+                          <span className="challenge-arrow">→</span>
+                        </div>
+                      </>
+                    )}
                   </div>
                 </div>
 
                 <div className="recent-activity-card">
                   <div className="recent-activity-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span className="recent-title font-heading">🏃 Recent Activity</span>
+                    <span className="recent-title font-heading">
+                      {needsAppUnlock ? '🔒 Recent Activity' : '🏃 Recent Activity'}
+                    </span>
                     <button
                       type="button"
                       onClick={() => setActiveTab('history')}
                       style={{ background: 'none', border: 'none', color: 'var(--accent-lime)', fontSize: '0.78rem', cursor: 'pointer', fontWeight: 600 }}
                     >
-                      View All →
+                      {needsAppUnlock ? 'Unlock →' : 'View All →'}
                     </button>
                   </div>
                   <div className="recent-activity-list">
-                    <div className="activity-item" onClick={() => setActiveTab('history')} style={{ cursor: 'pointer' }}>
-                      <div className="activity-sparkline">
-                        <svg viewBox="0 0 40 20" width="40" height="20" fill="none" stroke="var(--accent-lime)" strokeWidth="2">
-                          <path d="M0 15 Q10 5 20 12 T40 4" />
-                        </svg>
-                      </div>
-                      <div className="activity-details">
-                        <div className="activity-name font-heading">Evening Run</div>
-                        <div className="activity-stats font-mono">5.42 km · 4:18 /km</div>
-                      </div>
-                      <div className="activity-time">2h ago</div>
-                    </div>
+                    {isAuthenticatedMode ? (
+                      needsAppUnlock ? (
+                        <div style={{ padding: '12px 4px', fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
+                          Your verified GPS runs will appear here once you log in on the Android app.
+                        </div>
+                      ) : (liveBundle?.runs || []).length > 0 ? (
+                        liveBundle.runs.slice(0, 3).map((run) => (
+                          <div
+                            key={run.id}
+                            className="activity-item"
+                            onClick={() => setActiveTab('history')}
+                            style={{ cursor: 'pointer' }}
+                          >
+                            <div className="activity-details">
+                              <div className="activity-name font-heading">{run.title || 'Verified GPS Run'}</div>
+                              <div className="activity-stats font-mono">
+                                {((run.distanceM || 0) / 1000).toFixed(2)} km · {run.status || 'VALID'}
+                              </div>
+                            </div>
+                          </div>
+                        ))
+                      ) : (
+                        <div style={{ padding: '12px 4px', fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
+                          No runs recorded yet. Record your first run on the Android app!
+                        </div>
+                      )
+                    ) : (
+                      <>
+                        <div className="activity-item" onClick={() => setActiveTab('history')} style={{ cursor: 'pointer' }}>
+                          <div className="activity-sparkline">
+                            <svg viewBox="0 0 40 20" width="40" height="20" fill="none" stroke="var(--accent-lime)" strokeWidth="2">
+                              <path d="M0 15 Q10 5 20 12 T40 4" />
+                            </svg>
+                          </div>
+                          <div className="activity-details">
+                            <div className="activity-name font-heading">Evening Run</div>
+                            <div className="activity-stats font-mono">5.42 km · 4:18 /km</div>
+                          </div>
+                          <div className="activity-time">2h ago</div>
+                        </div>
 
-                    <div className="activity-item" onClick={() => setActiveTab('history')} style={{ cursor: 'pointer' }}>
-                      <div className="activity-sparkline">
-                        <svg viewBox="0 0 40 20" width="40" height="20" fill="none" stroke="var(--accent-lime)" strokeWidth="2">
-                          <path d="M0 12 Q10 18 20 8 T40 10" />
-                        </svg>
-                      </div>
-                      <div className="activity-details">
-                        <div className="activity-name font-heading">Campus Loop</div>
-                        <div className="activity-stats font-mono">3.10 km · 4:21 /km</div>
-                      </div>
-                      <div className="activity-time">Yesterday</div>
-                    </div>
+                        <div className="activity-item" onClick={() => setActiveTab('history')} style={{ cursor: 'pointer' }}>
+                          <div className="activity-sparkline">
+                            <svg viewBox="0 0 40 20" width="40" height="20" fill="none" stroke="var(--accent-lime)" strokeWidth="2">
+                              <path d="M0 12 Q10 18 20 8 T40 10" />
+                            </svg>
+                          </div>
+                          <div className="activity-details">
+                            <div className="activity-name font-heading">Campus Loop</div>
+                            <div className="activity-stats font-mono">3.10 km · 4:21 /km</div>
+                          </div>
+                          <div className="activity-time">Yesterday</div>
+                        </div>
 
-                    <div className="activity-item" onClick={() => setActiveTab('history')} style={{ cursor: 'pointer' }}>
-                      <div className="activity-sparkline">
-                        <svg viewBox="0 0 40 20" width="40" height="20" fill="none" stroke="var(--accent-lime)" strokeWidth="2">
-                          <path d="M0 8 Q10 4 20 14 T40 6" />
-                        </svg>
-                      </div>
-                      <div className="activity-details">
-                        <div className="activity-name font-heading">Territory Defense</div>
-                        <div className="activity-stats font-mono">6.27 km · Strengthened</div>
-                      </div>
-                      <div className="activity-time">2 days ago</div>
-                    </div>
+                        <div className="activity-item" onClick={() => setActiveTab('history')} style={{ cursor: 'pointer' }}>
+                          <div className="activity-sparkline">
+                            <svg viewBox="0 0 40 20" width="40" height="20" fill="none" stroke="var(--accent-lime)" strokeWidth="2">
+                              <path d="M0 8 Q10 4 20 14 T40 6" />
+                            </svg>
+                          </div>
+                          <div className="activity-details">
+                            <div className="activity-name font-heading">Territory Defense</div>
+                            <div className="activity-stats font-mono">6.27 km · Strengthened</div>
+                          </div>
+                          <div className="activity-time">2 days ago</div>
+                        </div>
+                      </>
+                    )}
                   </div>
                 </div>
               </div>
@@ -954,27 +1297,51 @@ export default function Dashboard({
             <div className="dashboard-bottom-grid">
               <div className="bottom-card leaderboard-card">
                 <div className="bottom-card-header">
-                  <span className="bottom-card-title font-heading">Leaderboard <small>(This Week)</small></span>
+                  <span className="bottom-card-title font-heading">
+                    {needsAppUnlock ? '🔒 Leaderboard' : 'Leaderboard'} <small>(This Week)</small>
+                  </span>
                   <button
                     type="button"
                     onClick={() => setActiveTab('leaderboard')}
                     className="card-link font-mono"
                     style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}
                   >
-                    View All →
+                    {needsAppUnlock ? 'Unlock →' : 'View All →'}
                   </button>
                 </div>
                 <div className="leaderboard-list">
-                  {leaderboardUsers.slice(0, 5).map((u) => (
-                    <div key={u.rank} className={`leaderboard-row ${u.isUser ? 'is-current-user' : ''}`}>
-                      <span className={`rank-badge rank-${u.rank}`}>{u.rank}</span>
-                      <div className="user-cell">
-                        <span className="user-avatar-tiny">{u.avatar}</span>
-                        <span className="user-name">{u.name}</span>
+                  {isAuthenticatedMode ? (
+                    needsAppUnlock ? (
+                      <div style={{ padding: '12px 4px', fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
+                        Log into the Android app to view live sector &amp; global leaderboards.
                       </div>
-                      <span className="user-distance font-mono">{u.distance}</span>
-                    </div>
-                  ))}
+                    ) : (liveBundle?.leaderboard?.entries || []).length > 0 ? (
+                      liveBundle.leaderboard.entries.slice(0, 5).map((u, idx) => (
+                        <div key={`${u.id || idx}-${u.rank}`} className={`leaderboard-row ${u.isMe ? 'is-current-user' : ''}`}>
+                          <span className={`rank-badge rank-${u.rank}`}>{u.rank}</span>
+                          <div className="user-cell">
+                            <span className="user-name">{u.displayName || 'Runner'}</span>
+                          </div>
+                          <span className="user-distance font-mono">{u.value} hexes</span>
+                        </div>
+                      ))
+                    ) : (
+                      <div style={{ padding: '12px 4px', fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
+                        No leaderboard entries yet.
+                      </div>
+                    )
+                  ) : (
+                    leaderboardUsers.slice(0, 5).map((u) => (
+                      <div key={u.rank} className={`leaderboard-row ${u.isUser ? 'is-current-user' : ''}`}>
+                        <span className={`rank-badge rank-${u.rank}`}>{u.rank}</span>
+                        <div className="user-cell">
+                          <span className="user-avatar-tiny">{u.avatar}</span>
+                          <span className="user-name">{u.name}</span>
+                        </div>
+                        <span className="user-distance font-mono">{u.distance}</span>
+                      </div>
+                    ))
+                  )}
                 </div>
               </div>
 
@@ -983,8 +1350,12 @@ export default function Dashboard({
                   <span className="bottom-card-title font-heading">Your Activity <small>(This Week)</small></span>
                 </div>
                 <div className="activity-stats-summary">
-                  <span className="activity-total font-heading">28.4 km</span>
-                  <span className="activity-trend-badge font-mono">↑ +12%</span>
+                  <span className="activity-total font-heading">
+                    {isAuthenticatedMode
+                      ? `${(((liveBundle?.overview?.totals?.distanceM) ?? 0) / 1000).toFixed(2)} km`
+                      : '28.4 km'}
+                  </span>
+                  {!isAuthenticatedMode && <span className="activity-trend-badge font-mono">↑ +12%</span>}
                 </div>
                 <div className="weekly-bar-chart">
                   {weeklyActivity.map((w) => (
@@ -992,8 +1363,8 @@ export default function Dashboard({
                       <div className="chart-bar-track">
                         <div
                           className={`chart-bar-fill ${w.isPeak ? 'is-peak' : ''}`}
-                          style={{ height: w.height }}
-                          title={`${w.day}: ${w.dist} km`}
+                          style={{ height: isAuthenticatedMode ? '8%' : w.height }}
+                          title={isAuthenticatedMode ? `${w.day}: synced from app` : `${w.day}: ${w.dist} km`}
                         />
                       </div>
                       <span className="chart-bar-label font-mono">{w.day}</span>
@@ -1004,46 +1375,70 @@ export default function Dashboard({
 
               <div className="bottom-card communities-card">
                 <div className="bottom-card-header">
-                  <span className="bottom-card-title font-heading">Your Communities</span>
+                  <span className="bottom-card-title font-heading">
+                    {needsAppUnlock ? '🔒 Your Communities' : 'Your Communities'}
+                  </span>
                   <button
                     type="button"
                     onClick={() => setActiveTab('communities')}
                     className="card-link font-mono"
                     style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}
                   >
-                    View All →
+                    {needsAppUnlock ? 'Unlock →' : 'View All →'}
                   </button>
                 </div>
                 <div className="communities-list">
-                  <div className="community-item" onClick={() => setActiveTab('communities')} style={{ cursor: 'pointer' }}>
-                    <div className="community-icon-badge gold">
-                      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2">
-                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                        <polygon points="12 8 10 13 14 13 12 18" fill="currentColor" />
-                      </svg>
-                    </div>
-                    <div className="community-info">
-                      <div className="community-name font-heading">Vajra Clan</div>
-                      <div className="community-members">142 Members</div>
-                    </div>
-                    <span className="community-arrow">→</span>
-                  </div>
+                  {isAuthenticatedMode ? (
+                    needsAppUnlock ? (
+                      <div style={{ padding: '12px 4px', fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
+                        Download &amp; sign into the Android app to unlock runner clans &amp; team invite codes.
+                      </div>
+                    ) : liveBundle?.team ? (
+                      <div className="community-item" onClick={() => setActiveTab('communities')} style={{ cursor: 'pointer' }}>
+                        <div className="community-info">
+                          <div className="community-name font-heading">{liveBundle.team.name}</div>
+                          <div className="community-members">{liveBundle.team.memberCount} Members</div>
+                        </div>
+                        <span className="community-arrow">→</span>
+                      </div>
+                    ) : (
+                      <div style={{ padding: '12px 4px', fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
+                        Not in a team yet. Open Communities to create or join one.
+                      </div>
+                    )
+                  ) : (
+                    <>
+                      <div className="community-item" onClick={() => setActiveTab('communities')} style={{ cursor: 'pointer' }}>
+                        <div className="community-icon-badge gold">
+                          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2">
+                            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                            <polygon points="12 8 10 13 14 13 12 18" fill="currentColor" />
+                          </svg>
+                        </div>
+                        <div className="community-info">
+                          <div className="community-name font-heading">Vajra Clan</div>
+                          <div className="community-members">142 Members</div>
+                        </div>
+                        <span className="community-arrow">→</span>
+                      </div>
 
-                  <div className="community-item" onClick={() => setActiveTab('communities')} style={{ cursor: 'pointer' }}>
-                    <div className="community-icon-badge green">
-                      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2">
-                        <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
-                        <circle cx="9" cy="7" r="4" />
-                        <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
-                        <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-                      </svg>
-                    </div>
-                    <div className="community-info">
-                      <div className="community-name font-heading">College Runners</div>
-                      <div className="community-members">328 Members</div>
-                    </div>
-                    <span className="community-arrow">→</span>
-                  </div>
+                      <div className="community-item" onClick={() => setActiveTab('communities')} style={{ cursor: 'pointer' }}>
+                        <div className="community-icon-badge green">
+                          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2">
+                            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+                            <circle cx="9" cy="7" r="4" />
+                            <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+                            <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+                          </svg>
+                        </div>
+                        <div className="community-info">
+                          <div className="community-name font-heading">College Runners</div>
+                          <div className="community-members">328 Members</div>
+                        </div>
+                        <span className="community-arrow">→</span>
+                      </div>
+                    </>
+                  )}
                 </div>
               </div>
 
@@ -1395,13 +1790,35 @@ export default function Dashboard({
         )}
 
         {/* 4. CHALLENGES TAB */}
-        {activeTab === 'challenges' && (
-          <div>
-            <div style={tStyles.header}>
-              <div>
-                <h2 style={tStyles.title} className="font-heading">OPERATIONAL CHALLENGES & OBJECTIVES</h2>
-                <p style={tStyles.subtitle}>Conquer hexes, patrol tactical sectors, and claim XP and clan tokens</p>
-              </div>
+        {activeTab === 'challenges' &&
+          (isAuthenticatedMode ? (
+            needsAppUnlock ? (
+              <AppUnlockGate
+                featureTitle="Unlock Operational Challenges"
+                featureSummary="Join daily sprint objectives, weekly hex raids, and clan challenges by downloading and signing into the Territory Run Android app."
+                userEmail={user?.email}
+                releaseState={releaseState}
+                onNavigateInstall={onNavigateInstall || onNavigateLanding}
+                onCheckActivation={() => verifyAppActivation(true)}
+                isChecking={appActivation.checking}
+                activationMessage={appActivation.message}
+              />
+            ) : (
+              <LiveChallengesPanel
+                challenges={liveBundle?.challenges || []}
+                onJoin={handleLiveJoinChallenge}
+                onLeave={handleLiveLeaveChallenge}
+                busyId={challengeBusyId}
+                styles={tStyles}
+              />
+            )
+          ) : (
+            <div>
+              <div style={tStyles.header}>
+                <div>
+                  <h2 style={tStyles.title} className="font-heading">OPERATIONAL CHALLENGES & OBJECTIVES</h2>
+                  <p style={tStyles.subtitle}>Conquer hexes, patrol tactical sectors, and claim XP and clan tokens</p>
+                </div>
               <div style={tStyles.pillBar}>
                 <button
                   type="button"
@@ -1515,17 +1932,43 @@ export default function Dashboard({
               })}
             </div>
           </div>
-        )}
+          ))}
 
         {/* 5. COMMUNITIES TAB */}
-        {activeTab === 'communities' && (
-          <div>
-            <div style={tStyles.header}>
-              <div>
-                <h2 style={tStyles.title} className="font-heading">TACTICAL CLANS & RUNNER GUILDS</h2>
-                <p style={tStyles.subtitle}>Enlist in regional runner clans, coordinate territory blitzes, and share live dispatch</p>
+        {activeTab === 'communities' &&
+          (isAuthenticatedMode ? (
+            needsAppUnlock ? (
+              <AppUnlockGate
+                featureTitle="Unlock Runner Communities & Clans"
+                featureSummary="Create or join tactical runner squads, share invite codes, and see teammates' territory runs after logging into the Android app."
+                userEmail={user?.email}
+                releaseState={releaseState}
+                onNavigateInstall={onNavigateInstall || onNavigateLanding}
+                onCheckActivation={() => verifyAppActivation(true)}
+                isChecking={appActivation.checking}
+                activationMessage={appActivation.message}
+              />
+            ) : (
+              <LiveCommunitiesPanel
+                team={liveBundle?.team || null}
+                teamLeaderboard={liveBundle?.teamLeaderboard || []}
+                feed={liveBundle?.feed || []}
+                onCreateTeam={handleLiveCreateTeam}
+                onJoinTeam={handleLiveJoinTeam}
+                onLeaveTeam={handleLiveLeaveTeam}
+                busy={communityBusy}
+                errorMessage={communityError}
+                styles={tStyles}
+              />
+            )
+          ) : (
+            <div>
+              <div style={tStyles.header}>
+                <div>
+                  <h2 style={tStyles.title} className="font-heading">TACTICAL CLANS & RUNNER GUILDS</h2>
+                  <p style={tStyles.subtitle}>Enlist in regional runner clans, coordinate territory blitzes, and share live dispatch</p>
+                </div>
               </div>
-            </div>
 
             {/* ACTIVE CLAN HERO BANNER */}
             <div style={{
@@ -1716,16 +2159,39 @@ export default function Dashboard({
               </div>
             </div>
           </div>
-        )}
+          ))}
 
         {/* 6. LEADERBOARD TAB */}
-        {activeTab === 'leaderboard' && (
-          <div>
-            <div style={tStyles.header}>
-              <div>
-                <h2 style={tStyles.title} className="font-heading">REGIONAL & GLOBAL LEADERBOARD</h2>
-                <p style={tStyles.subtitle}>Top sector runners ranked by verified distance, territory conquest, and velocity</p>
-              </div>
+        {activeTab === 'leaderboard' &&
+          (isAuthenticatedMode ? (
+            needsAppUnlock ? (
+              <AppUnlockGate
+                featureTitle="Unlock Live Sector Leaderboards"
+                featureSummary="Compete globally and against followed runners by hexes held, distance, and verified runs once you sign into the Android app."
+                userEmail={user?.email}
+                releaseState={releaseState}
+                onNavigateInstall={onNavigateInstall || onNavigateLanding}
+                onCheckActivation={() => verifyAppActivation(true)}
+                isChecking={appActivation.checking}
+                activationMessage={appActivation.message}
+              />
+            ) : (
+              <LiveLeaderboardPanel
+                board={liveBundle?.leaderboard}
+                metric={lbFilter.metric}
+                scope={lbFilter.scope}
+                onChangeFilter={handleLeaderboardFilter}
+                onNavigateSettings={() => setActiveTab('settings')}
+                styles={tStyles}
+              />
+            )
+          ) : (
+            <div>
+              <div style={tStyles.header}>
+                <div>
+                  <h2 style={tStyles.title} className="font-heading">REGIONAL & GLOBAL LEADERBOARD</h2>
+                  <p style={tStyles.subtitle}>Top sector runners ranked by verified distance, territory conquest, and velocity</p>
+                </div>
               <div style={tStyles.pillBar}>
                 <button
                   type="button"
@@ -1860,17 +2326,37 @@ export default function Dashboard({
               </table>
             </div>
           </div>
-        )}
+          ))}
 
         {/* 7. ACTIVITY HISTORY TAB */}
-        {activeTab === 'history' && (
-          <div>
-            <div style={tStyles.header}>
-              <div>
-                <h2 style={tStyles.title} className="font-heading">VERIFIED RUN TELEMETRY & LOGS</h2>
-                <p style={tStyles.subtitle}>36 completed missions · 124.8 km covered · Full resolution-11 GPS telemetry</p>
+        {activeTab === 'history' &&
+          (isAuthenticatedMode ? (
+            needsAppUnlock ? (
+              <AppUnlockGate
+                featureTitle="Unlock Verified Run History"
+                featureSummary="Inspect pace splits, captured hex counts, and export GPX telemetry routes once your account connects from the Android app."
+                userEmail={user?.email}
+                releaseState={releaseState}
+                onNavigateInstall={onNavigateInstall || onNavigateLanding}
+                onCheckActivation={() => verifyAppActivation(true)}
+                isChecking={appActivation.checking}
+                activationMessage={appActivation.message}
+              />
+            ) : (
+              <LiveHistoryPanel
+                runs={liveBundle?.runs || []}
+                onDownloadGpx={handleDownloadGpx}
+                styles={tStyles}
+              />
+            )
+          ) : (
+            <div>
+              <div style={tStyles.header}>
+                <div>
+                  <h2 style={tStyles.title} className="font-heading">VERIFIED RUN TELEMETRY & LOGS</h2>
+                  <p style={tStyles.subtitle}>36 completed missions · 124.8 km covered · Full resolution-11 GPS telemetry</p>
+                </div>
               </div>
-            </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               {pastRuns.map((run) => (
@@ -1973,7 +2459,7 @@ export default function Dashboard({
               ))}
             </div>
           </div>
-        )}
+          ))}
 
         {/* 8. SETTINGS TAB */}
         {activeTab === 'settings' && (
@@ -2192,6 +2678,10 @@ export default function Dashboard({
                   Save Configuration
                 </button>
               </div>
+            </form>
+
+            <div style={{ marginTop: 16, display: 'flex', flexDirection: 'column', gap: 16 }}>
+              <AccountSecurityPanel user={user} cardStyle={tStyles.card} />
 
               {/* Operational Session Termination Card */}
               <div
@@ -2232,7 +2722,7 @@ export default function Dashboard({
                   </button>
                 </div>
               </div>
-            </form>
+            </div>
           </div>
         )}
       </div>

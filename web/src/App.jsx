@@ -142,35 +142,37 @@ function LandingPage({ theme, toggleTheme, onNavigate, isAuthenticated }) {
   );
 }
 
+function resolveHashRoute(hash) {
+  if (hash === '#dashboard') return { view: 'dashboard' };
+  if (hash === '#register') return { view: 'auth', mode: 'register' };
+  if (hash === '#forgot' || hash === '#forgot-password') return { view: 'auth', mode: 'forgot' };
+  if (hash.startsWith('#reset-password')) return { view: 'auth', mode: 'reset' };
+  if (hash.startsWith('#verify-email')) return { view: 'auth', mode: 'verify' };
+  if (hash === '#auth' || hash === '#login') return { view: 'auth', mode: 'login' };
+  if (hash === '#home' || hash === '#top' || hash === '#install' || hash === '#how-it-works' || hash === '#faq' || hash === '') {
+    return { view: 'landing' };
+  }
+  return null;
+}
+
 export default function App() {
   const auth = useAuth();
   const [view, setView] = useState(() => {
     if (typeof window === 'undefined') return 'landing';
-    const hash = window.location.hash;
-    if (hash === '#dashboard') return 'dashboard';
-    if (hash === '#auth' || hash === '#login' || hash === '#register') return 'auth';
-    return 'landing';
+    return resolveHashRoute(window.location.hash)?.view || 'landing';
   });
   const [authInitialMode, setAuthInitialMode] = useState(() => {
     if (typeof window === 'undefined') return 'login';
-    return window.location.hash === '#register' ? 'register' : 'login';
+    return resolveHashRoute(window.location.hash)?.mode || 'login';
   });
   const { theme, toggleTheme } = useTheme();
 
   useEffect(() => {
     const handleHash = () => {
-      const hash = window.location.hash;
-      if (hash === '#dashboard') {
-        setView('dashboard');
-      } else if (hash === '#register') {
-        setAuthInitialMode('register');
-        setView('auth');
-      } else if (hash === '#auth' || hash === '#login') {
-        setAuthInitialMode('login');
-        setView('auth');
-      } else if (hash === '#home' || hash === '#top' || hash === '#install' || hash === '#how-it-works' || hash === '#faq' || hash === '') {
-        setView('landing');
-      }
+      const next = resolveHashRoute(window.location.hash);
+      if (!next) return;
+      if (next.mode) setAuthInitialMode(next.mode);
+      setView(next.view);
     };
     window.addEventListener('hashchange', handleHash);
     return () => window.removeEventListener('hashchange', handleHash);

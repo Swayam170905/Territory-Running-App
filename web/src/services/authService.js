@@ -25,9 +25,20 @@ export const AUTH_PATHS = Object.freeze({
   LOGIN: '/api/auth/login',
   LOGOUT: '/api/auth/logout',
   GOOGLE: '/api/auth/google',
+  GOOGLE_LINK: '/api/auth/google/link',
+  IDENTITIES: '/api/auth/identities',
+  SESSIONS: '/api/auth/sessions',
+  FORGOT_PASSWORD: '/api/auth/password/forgot',
+  RESET_PASSWORD: '/api/auth/password/reset',
+  CHANGE_PASSWORD: '/api/auth/password/change',
+  VERIFY_EMAIL_REQUEST: '/api/auth/verify-email/request',
+  VERIFY_EMAIL_CONFIRM: '/api/auth/verify-email/confirm',
   ME: '/api/me',
   PROFILE: '/api/me/profile',
 });
+
+/** Action tokens (email verification & password reset) are 32 random bytes = 43 base64url chars. */
+export const ACTION_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 
 /** Display-name length the API accepts. */
 export const DISPLAY_NAME_LIMITS = Object.freeze({ MIN: 2, MAX: 60 });
@@ -304,4 +315,159 @@ export async function fetchCurrentUser() {
     authenticatedFetch(AUTH_PATHS.PROFILE).catch(() => null),
   ]);
   return { user, profile: profileData?.profile || null, regions: profileData?.regions || [] };
+}
+
+/**
+ * Checks whether a submitted verification or password-reset token matches the 43-character base64url shape.
+ * @param {unknown} token Candidate token string.
+ * @returns {boolean} True when valid 43-char base64url; false otherwise.
+ */
+export function validateActionToken(token) {
+  return typeof token === 'string' && ACTION_TOKEN_PATTERN.test(token.trim());
+}
+
+/**
+ * Formats an auth error with actionable retry-after timing and friendly guidance.
+ * @param {unknown} error Caught error or ApiError.
+ * @param {string} [fallbackMessage='Authentication failed. Please try again.'] Fallback message when missing.
+ * @returns {string} Clear user-facing message.
+ */
+export function formatAuthErrorMessage(error, fallbackMessage = 'Authentication failed. Please try again.') {
+  if (!error) return fallbackMessage;
+  if (typeof error === 'string') return error || fallbackMessage;
+  const base = error.message || fallbackMessage;
+  if (error.code === 'RATE_LIMITED' && Number.isFinite(error.retryAfter) && error.retryAfter > 0) {
+    return `${base} Please wait ${Math.ceil(error.retryAfter)}s before retrying.`;
+  }
+  return base;
+}
+
+/**
+ * Requests a password reset email for the given account address.
+ * @param {string} email Account email address.
+ * @returns {Promise<{message:string}>} Generic API confirmation response. Rejects with INVALID_INPUT on bad email.
+ */
+export async function requestPasswordReset(email) {
+  const normEmail = normalizeEmail(email);
+  if (!normEmail || !normEmail.includes('@')) throw invalidInput('Please enter a valid email address.');
+  return request(AUTH_PATHS.FORGOT_PASSWORD, {
+    method: 'POST',
+    auth: AUTH.NONE,
+    body: { email: normEmail },
+  });
+}
+
+/**
+ * Completes a password reset using a verification token and a new password.
+ * @param {{token:string, newPassword:string}} details Token from reset email and new password (min 8 chars).
+ * @returns {Promise<object>} Confirmation payload from API. Rejects with INVALID_INPUT before requesting if invalid.
+ */
+export async function confirmPasswordReset({ token, newPassword }) {
+  const trimmed = typeof token === 'string' ? token.trim() : '';
+  if (!validateActionToken(trimmed)) {
+    throw invalidInput('Please enter a valid 43-character password reset token.');
+  }
+  if (!validatePassword(newPassword)) {
+    throw invalidInput('New password must be at least 8 characters long.');
+  }
+  return request(AUTH_PATHS.RESET_PASSWORD, {
+    method: 'POST',
+    auth: AUTH.OPTIONAL,
+    body: { token: trimmed, newPassword },
+  });
+}
+
+/**
+ * Changes the signed-in user's password after confirming their current password.
+ * @param {{currentPassword:string, newPassword:string}} details Current and replacement passwords.
+ * @returns {Promise<object>} Confirmation payload from API. Rejects with INVALID_INPUT when invalid.
+ */
+export async function changePassword({ currentPassword, newPassword }) {
+  if (!currentPassword) throw invalidInput('Please enter your current password.');
+  if (!validatePassword(newPassword)) {
+    throw invalidInput('New password must be at least 8 characters long.');
+  }
+  if (currentPassword === newPassword) {
+    throw invalidInput('New password must differ from your current password.');
+  }
+  return request(AUTH_PATHS.CHANGE_PASSWORD, {
+    method: 'POST',
+    auth: AUTH.REQUIRED,
+    body: { currentPassword, newPassword },
+  });
+}
+
+/**
+ * Requests a fresh email verification message for the signed-in account.
+ * @returns {Promise<{message:string}>} Accepted confirmation message.
+ */
+export async function requestEmailVerification() {
+  return request(AUTH_PATHS.VERIFY_EMAIL_REQUEST, {
+    method: 'POST',
+    auth: AUTH.REQUIRED,
+    body: {},
+  });
+}
+
+/**
+ * Confirms an email address using the verification token delivered by email.
+ * @param {string} token 43-character verification token.
+ * @returns {Promise<object>} Verification confirmation response.
+ */
+export async function confirmEmailVerification(token) {
+  const trimmed = typeof token === 'string' ? token.trim() : '';
+  if (!validateActionToken(trimmed)) {
+    throw invalidInput('Please enter a valid 43-character verification token.');
+  }
+  return request(AUTH_PATHS.VERIFY_EMAIL_CONFIRM, {
+    method: 'POST',
+    auth: AUTH.OPTIONAL,
+    body: { token: trimmed },
+  });
+}
+
+/**
+ * Lists active refresh-token session families for the signed-in runner.
+ * @returns {Promise<{sessions:Array<object>}>} Active device sessions list with `deviceLabel` and `current`.
+ */
+export async function listActiveSessions() {
+  return request(AUTH_PATHS.SESSIONS, { auth: AUTH.REQUIRED });
+}
+
+/**
+ * Revokes an active session family by ID, signing out that device.
+ * @param {string} sessionId UUID of the session family to revoke.
+ * @returns {Promise<null>} Resolves null on 204 No Content.
+ */
+export async function revokeActiveSession(sessionId) {
+  const cleanId = typeof sessionId === 'string' ? sessionId.trim() : '';
+  if (!cleanId) throw invalidInput('Session ID is required.');
+  return request(`${AUTH_PATHS.SESSIONS}/${encodeURIComponent(cleanId)}`, {
+    method: 'DELETE',
+    auth: AUTH.REQUIRED,
+  });
+}
+
+/**
+ * Lists linked authentication methods (Google & password identities) for the signed-in runner.
+ * @returns {Promise<{identities:Array<object>}>} Identities array from `/api/auth/identities`.
+ */
+export async function listAuthIdentities() {
+  return request(AUTH_PATHS.IDENTITIES, { auth: AUTH.REQUIRED });
+}
+
+/**
+ * Links an unused Google identity to the signed-in account after checking client OAuth state.
+ * @param {{idToken:string, state:string}} result Verified Google ID token and returned state.
+ * @param {object} [options] Optional storage/clock overrides passed to takePendingSignIn.
+ * @returns {Promise<{identities:Array<object>}>} Updated linked identities list.
+ */
+export async function linkGoogleAccount({ idToken, state }, options) {
+  const nonce = takePendingSignIn(state, options);
+  if (!idToken) throw googleError(GOOGLE_ERROR_CODES.STATE_MISMATCH);
+  return request(AUTH_PATHS.GOOGLE_LINK, {
+    method: 'POST',
+    auth: AUTH.REQUIRED,
+    body: { idToken, state: nonce },
+  });
 }

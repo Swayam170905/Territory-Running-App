@@ -239,6 +239,84 @@ describe('AuthPage Component & Privacy Gaze Controls', () => {
     await user.click(screen.getByRole('button', { name: /Continue with Google/i }));
     expect(mockAuth.googleLogin).toHaveBeenCalledTimes(1);
     expect(await screen.findByRole('alert')).toHaveTextContent(/Google sign-in is not set up on this site yet/i);
+    expect(screen.getByText(/VITE_GOOGLE_CLIENT_ID/i)).toBeInTheDocument();
+  });
+
+  it('supports Sign up with Google in registration mode and formats rate-limit retryAfter errors', async () => {
+    const user = userEvent.setup();
+    mockAuth.login.mockRejectedValueOnce({ code: 'RATE_LIMITED', message: 'Too many requests.', retryAfter: 45 });
+
+    render(
+      <AuthPage
+        theme="dark"
+        onToggleTheme={() => {}}
+        onNavigateLanding={mockOnNavigateLanding}
+        onSuccess={mockOnSuccess}
+        auth={mockAuth}
+        initialMode="register"
+      />
+    );
+
+    const googleSignUpBtn = screen.getByRole('button', { name: /Sign up with Google/i });
+    await user.click(googleSignUpBtn);
+    expect(mockAuth.googleLogin).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole('tab', { name: /SIGN IN/i }));
+    await user.type(screen.getByLabelText(/Email Address/i), 'runner@gmail.com');
+    await user.type(screen.getByLabelText(/^Password \*/i), 'SecretPass123');
+    await user.click(screen.getByRole('button', { name: /ENTER THE ARENA →/i }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Please wait 45s before retrying\./i);
+  });
+
+  it('handles Forgot Password, Reset Password with token validation, and Email Verification flows', async () => {
+    const user = userEvent.setup();
+    const validToken = 'A'.repeat(43);
+    mockAuth.requestPasswordReset = vi.fn().mockResolvedValue({ message: 'Reset email sent.' });
+    mockAuth.confirmPasswordReset = vi.fn().mockResolvedValue({ ok: true });
+    mockAuth.confirmEmailVerification = vi.fn().mockResolvedValue({ ok: true });
+
+    render(
+      <AuthPage
+        theme="dark"
+        onToggleTheme={() => {}}
+        onNavigateLanding={mockOnNavigateLanding}
+        onSuccess={mockOnSuccess}
+        auth={mockAuth}
+      />
+    );
+
+    // Forgot password flow
+    await user.click(screen.getByRole('button', { name: /Forgot password\?/i }));
+    expect(screen.getByRole('heading', { name: /RECOVER ACCESS\./i })).toBeInTheDocument();
+    await user.type(screen.getByLabelText(/Email Address/i), 'runner@gmail.com');
+    await user.click(screen.getByRole('button', { name: /SEND RESET EMAIL →/i }));
+    expect(mockAuth.requestPasswordReset).toHaveBeenCalledWith('runner@gmail.com');
+    expect(await screen.findByRole('status')).toHaveTextContent(/Reset email sent\./i);
+
+    // Switch to Reset Password and test validation then submission
+    await user.click(screen.getByRole('button', { name: /Have your reset token\?/i }));
+    await user.type(screen.getByLabelText(/Reset Token/i), 'short-token');
+    await user.type(screen.getByLabelText(/^New Password \*/i), 'NewStrongPass1');
+    await user.type(screen.getByLabelText(/Confirm Password/i), 'NewStrongPass1');
+    await user.click(screen.getByRole('button', { name: /RESET PASSWORD →/i }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/43-character password reset token/i);
+
+    await user.clear(screen.getByLabelText(/Reset Token/i));
+    await user.type(screen.getByLabelText(/Reset Token/i), validToken);
+    await user.click(screen.getByRole('button', { name: /RESET PASSWORD →/i }));
+    await waitFor(() => expect(mockAuth.confirmPasswordReset).toHaveBeenCalledWith({
+      token: validToken,
+      newPassword: 'NewStrongPass1',
+    }));
+    expect(await screen.findByRole('status')).toHaveTextContent(/Password reset complete/i);
+
+    // Switch to Verify Email tab
+    await user.click(screen.getByRole('tab', { name: /VERIFY/i }));
+    await user.type(screen.getByLabelText(/Verification Token/i), validToken);
+    await user.click(screen.getByRole('button', { name: /CONFIRM EMAIL →/i }));
+    await waitFor(() => expect(mockAuth.confirmEmailVerification).toHaveBeenCalledWith(validToken));
+    expect(await screen.findByRole('status')).toHaveTextContent(/Email verified!/i);
   });
 
   it('supports dark/light theme toggling cleanly', async () => {
@@ -256,5 +334,29 @@ describe('AuthPage Component & Privacy Gaze Controls', () => {
 
     await user.click(screen.getByRole('button', { name: /Switch to light/i }));
     expect(onToggleTheme).toHaveBeenCalledTimes(1);
+  });
+
+  it('enforces 10-character mobile-aligned password policy on signup', async () => {
+    const user = userEvent.setup();
+    render(
+      <AuthPage
+        theme="dark"
+        onToggleTheme={() => {}}
+        onNavigateLanding={mockOnNavigateLanding}
+        onSuccess={mockOnSuccess}
+        auth={mockAuth}
+        initialMode="register"
+      />
+    );
+
+    await user.type(screen.getByLabelText(/Full Name/i), 'Arjun Sharma');
+    await user.type(screen.getByLabelText(/Phone Number/i), '+91 98765 43210');
+    await user.type(screen.getByLabelText(/Email Address/i), 'arjun@gmail.com');
+    await user.type(screen.getByLabelText(/^Password \*/i), 'short890');
+    await user.type(screen.getByLabelText(/Confirm Password/i), 'short890');
+
+    await user.click(screen.getByRole('button', { name: /CREATE MY ACCOUNT →/i }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/10–128 characters/i);
+    expect(mockAuth.register).not.toHaveBeenCalled();
   });
 });
