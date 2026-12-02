@@ -17,17 +17,19 @@ export const DASHBOARD_PATHS = Object.freeze({
 });
 
 /**
- * Checks whether a coarse session device label originated from the Android mobile app or device.
+ * Checks whether a session device label came from the native Android APK app rather than a web browser.
+ * Excludes standard mobile browser labels such as `"Android / Chrome"` so viewing the website on
+ * an Android phone does not falsely unlock app-gated dashboard tabs.
  * @param {string} [deviceLabel=''] Session device label returned by `/api/auth/sessions`.
- * @returns {boolean} True when the session label indicates an Android device or Capacitor shell.
+ * @returns {boolean} True only when the session label identifies the Territory Run Android app shell.
  */
 export function isAndroidSessionLabel(deviceLabel = '') {
-  return /\bandroid\b|capacitor|territory[- ]?run/i.test(String(deviceLabel || ''));
+  return /\bandroid\s*app\b|capacitor|territory[- ]?run|webview/i.test(String(deviceLabel || ''));
 }
 
 /**
  * Verifies whether the signed-in account has downloaded and logged into the Android app.
- * Uses active Android session families or previously uploaded mobile GPS runs as proof.
+ * Requires a non-current native Android app session family or uploaded mobile GPS runs.
  * @returns {Promise<{
  *   activated: boolean,
  *   androidSessionCount: number,
@@ -50,7 +52,9 @@ export async function checkAndroidAppActivation() {
         : sessionsRes.value?.sessions
       : [];
   const sessions = Array.isArray(sessionsRaw) ? sessionsRaw : [];
-  const androidSessions = sessions.filter((s) => isAndroidSessionLabel(s?.deviceLabel));
+  const androidSessions = sessions.filter(
+    (s) => s?.current !== true && isAndroidSessionLabel(s?.deviceLabel)
+  );
   const runs =
     runsRes.status === 'fulfilled' && Array.isArray(runsRes.value?.runs)
       ? runsRes.value.runs

@@ -14,6 +14,14 @@ const MAX_USER_AGENT_LENGTH = 512;
  * @returns {{authUser:object|undefined,authSessionId:string|undefined,authRole:string|undefined,authEmailVerified:boolean|undefined,authDeleted:boolean,authMethod:string|undefined,installId:string|undefined,ifMatch:string|undefined,userAgent:string|null,ip:string}} Actor; identity fields are undefined on public routes.
  */
 function actorFrom(req) {
+  const rawUa = (req.get(USER_AGENT_HEADER) || '').slice(0, MAX_USER_AGENT_LENGTH);
+  const appVersion = req.get('x-app-version-code');
+  const installId = req.get(INSTALL_ID_HEADER);
+  const isNativeApp = Boolean(appVersion || installId || /; wv\)|TerritoryRunApp|Capacitor/i.test(rawUa));
+  const userAgent =
+    isNativeApp && !/TerritoryRunApp/i.test(rawUa)
+      ? `TerritoryRunApp/${appVersion || '1'} ${rawUa}`.trim().slice(0, MAX_USER_AGENT_LENGTH)
+      : (rawUa || null);
   return {
     authUser: req.authUser,
     authSessionId: req.authSessionId,
@@ -21,9 +29,9 @@ function actorFrom(req) {
     authEmailVerified: req.authEmailVerified,
     authDeleted: req.authDeleted === true,
     authMethod: req.authMethod,
-    installId: req.get(INSTALL_ID_HEADER),
+    installId,
     ifMatch: req.get(IF_MATCH_HEADER),
-    userAgent: (req.get(USER_AGENT_HEADER) || '').slice(0, MAX_USER_AGENT_LENGTH) || null,
+    userAgent,
     ip: req.ip || 'unknown',
   };
 }

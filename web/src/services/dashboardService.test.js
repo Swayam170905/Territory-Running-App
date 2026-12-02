@@ -28,22 +28,26 @@ describe('dashboardService', () => {
     vi.restoreAllMocks();
   });
 
-  it('detects Android and Capacitor session labels accurately', () => {
-    expect(isAndroidSessionLabel('Android / Chrome')).toBe(true);
+  it('detects native Android APK labels while excluding Android mobile Chrome browsers', () => {
+    expect(isAndroidSessionLabel('Android App')).toBe(true);
     expect(isAndroidSessionLabel('Capacitor Android Shell')).toBe(true);
     expect(isAndroidSessionLabel('Territory Run App')).toBe(true);
+    expect(isAndroidSessionLabel('Android / Chrome')).toBe(false);
     expect(isAndroidSessionLabel('macOS / Safari')).toBe(false);
     expect(isAndroidSessionLabel('')).toBe(false);
   });
 
-  it('reports web_only when only web browser sessions and zero runs exist', async () => {
+  it('reports web_only when browsing on desktop or Android phone Chrome without APK login', async () => {
     const fetchMock = vi.fn(async (url) => {
       if (String(url).includes('/api/auth/sessions')) {
         return {
           ok: true,
           status: 200,
           json: async () => ({
-            sessions: [{ id: 's1', deviceLabel: 'macOS / Chrome', isCurrent: true }],
+            sessions: [
+              { id: 's1', deviceLabel: 'macOS / Chrome', current: true },
+              { id: 's2', deviceLabel: 'Android / Chrome', current: false },
+            ],
           }),
         };
       }
@@ -58,7 +62,7 @@ describe('dashboardService', () => {
     expect(status.hasRuns).toBe(false);
   });
 
-  it('reports activated via android_session when an Android session is present', async () => {
+  it('reports activated via android_session when a non-current native Android App session is present', async () => {
     const fetchMock = vi.fn(async (url) => {
       if (String(url).includes('/api/auth/sessions')) {
         return {
@@ -66,8 +70,8 @@ describe('dashboardService', () => {
           status: 200,
           json: async () => ({
             sessions: [
-              { id: 's1', deviceLabel: 'macOS / Chrome', isCurrent: true },
-              { id: 's2', deviceLabel: 'Android / Chrome', isCurrent: false },
+              { id: 's1', deviceLabel: 'Android / Chrome', current: true },
+              { id: 's2', deviceLabel: 'Android App', current: false },
             ],
           }),
         };
@@ -80,7 +84,7 @@ describe('dashboardService', () => {
     expect(status.activated).toBe(true);
     expect(status.reason).toBe('android_session');
     expect(status.androidSessionCount).toBe(1);
-    expect(status.latestAndroidDevice).toBe('Android / Chrome');
+    expect(status.latestAndroidDevice).toBe('Android App');
   });
 
   it('reports activated via recorded_runs even after mobile logout', async () => {

@@ -186,10 +186,10 @@ describe('Dashboard Component', () => {
             json: async () => ({
               sessions: hasAndroidSession
                 ? [
-                    { id: 's1', deviceLabel: 'macOS / Chrome', isCurrent: true },
-                    { id: 's2', deviceLabel: 'Android / Chrome', isCurrent: false },
+                    { id: 's1', deviceLabel: 'Android / Chrome', current: true },
+                    { id: 's2', deviceLabel: 'Android App', current: false },
                   ]
-                : [{ id: 's1', deviceLabel: 'macOS / Chrome', isCurrent: true }],
+                : [{ id: 's1', deviceLabel: 'Android / Chrome', current: true }],
             }),
           };
         }

@@ -8,6 +8,7 @@ const { failure, accountFailure, databaseNow, lockUser, revokeFamily } = require
  */
 function deviceLabel(agent) {
   const text = agent || '';
+  if (/TerritoryRunApp|Capacitor|; wv\)/i.test(text)) return 'Android App';
   const os = /Android/i.test(text) ? 'Android' : /iPhone|iPad/i.test(text) ? 'iOS' : /Macintosh|Mac OS/i.test(text) ? 'Mac' : /Windows/i.test(text) ? 'Windows' : 'Device';
   const browser = /Edg\//.test(text) ? 'Edge' : /Chrome\//.test(text) ? 'Chrome' : /Firefox\//.test(text) ? 'Firefox' : /Safari\//.test(text) ? 'Safari' : 'Browser';
   return text ? `${os} / ${browser}` : 'Unknown device';
