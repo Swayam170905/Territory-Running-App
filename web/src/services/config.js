@@ -13,6 +13,13 @@ export const API_ORIGIN = new URL(import.meta.env.VITE_API_URL || DEFAULT_API_UR
 
 /**
  * Google OAuth web client ID (public). Empty disables the Google redirect flow.
- * It must be the same client ID the API checks as GOOGLE_WEB_CLIENT_ID.
+ * Accepts either VITE_GOOGLE_CLIENT_ID or VITE_GOOGLE_WEB_CLIENT_ID (used by the mobile app),
+ * ignoring placeholder values. Must match the API server's GOOGLE_WEB_CLIENT_ID.
  */
-export const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || '';
+const rawGoogleClientId = (
+  import.meta.env.VITE_GOOGLE_CLIENT_ID ||
+  import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID ||
+  ''
+).trim();
+export const GOOGLE_CLIENT_ID =
+  rawGoogleClientId && !rawGoogleClientId.startsWith('REPLACE_WITH_') ? rawGoogleClientId : '';

@@ -13,6 +13,17 @@ import {
   logoutUser,
   authenticatedFetch,
   fetchCurrentUser,
+  validateActionToken,
+  formatAuthErrorMessage,
+  requestPasswordReset,
+  confirmPasswordReset,
+  changePassword,
+  requestEmailVerification,
+  confirmEmailVerification,
+  listActiveSessions,
+  revokeActiveSession,
+  listAuthIdentities,
+  linkGoogleAccount,
   AUTH_SESSION_KEY,
 } from './authService.js';
 import { purgeLegacySession } from './sessionStore.js';
@@ -256,6 +267,102 @@ describe('authService', () => {
           }),
         })
       );
+    });
+  });
+
+  describe('Password Recovery, Verification, Identities & Session Controls', () => {
+    const validToken = 'C'.repeat(43);
+
+    it('validates 43-character base64url action tokens and formats rate-limit errors', () => {
+      expect(validateActionToken(validToken)).toBe(true);
+      expect(validateActionToken(`  ${validToken}  `)).toBe(true);
+      expect(validateActionToken('short')).toBe(false);
+      expect(validateActionToken('invalid spaces ' + 'a'.repeat(28))).toBe(false);
+
+      expect(formatAuthErrorMessage({ code: 'RATE_LIMITED', message: 'Too fast.', retryAfter: 30 })).toBe(
+        'Too fast. Please wait 30s before retrying.'
+      );
+      expect(formatAuthErrorMessage(null, 'Fallback msg')).toBe('Fallback msg');
+    });
+
+    it('requests and confirms password resets with pre-flight validation', async () => {
+      await expect(requestPasswordReset('not-an-email')).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+
+      const fetchMock = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 202,
+        json: async () => ({ message: 'If an account exists, a password reset email will arrive shortly.' }),
+      });
+      vi.stubGlobal('fetch', fetchMock);
+
+      const res = await requestPasswordReset('Runner@Gmail.COM');
+      expect(res.message).toMatch(/password reset email/i);
+      expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ email: 'runner@gmail.com' });
+
+      await expect(confirmPasswordReset({ token: 'bad', newPassword: 'ValidPassword123' })).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+      });
+      await expect(confirmPasswordReset({ token: validToken, newPassword: 'short' })).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+      });
+
+      const resetFetch = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ ok: true }) });
+      vi.stubGlobal('fetch', resetFetch);
+      await confirmPasswordReset({ token: validToken, newPassword: 'StrongNewPassword1' });
+      expect(JSON.parse(resetFetch.mock.calls[0][1].body)).toEqual({
+        token: validToken,
+        newPassword: 'StrongNewPassword1',
+      });
+    });
+
+    it('changes password, requests/confirms email verification, manages sessions, and links Google identity', async () => {
+      saveSession({
+        accessToken: 'acc-jwt',
+        refreshToken: 'ref-jwt',
+        user: { id: 'u1', email: 'runner@gmail.com' },
+      });
+
+      await expect(changePassword({ currentPassword: '', newPassword: 'ValidPassword123' })).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+      });
+      await expect(changePassword({ currentPassword: 'OldPassword123', newPassword: 'short' })).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+      });
+      await expect(changePassword({ currentPassword: 'Password123', newPassword: 'Password123' })).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+      });
+
+      const fetchMock = vi.fn(async (url) => {
+        if (url.endsWith('/api/auth/sessions')) {
+          return { ok: true, status: 200, json: async () => ({ sessions: [{ id: 's1', current: true }] }) };
+        }
+        if (url.endsWith('/api/auth/sessions/s2')) {
+          return { ok: true, status: 204 };
+        }
+        if (url.endsWith('/api/auth/identities')) {
+          return { ok: true, status: 200, json: async () => ({ identities: [{ provider: 'PASSWORD' }] }) };
+        }
+        return { ok: true, status: 200, json: async () => ({ ok: true }) };
+      });
+      vi.stubGlobal('fetch', fetchMock);
+
+      await changePassword({ currentPassword: 'OldPassword123', newPassword: 'NewPassword123' });
+      await requestEmailVerification();
+      await confirmEmailVerification(validToken);
+
+      const sessData = await listActiveSessions();
+      expect(sessData.sessions).toHaveLength(1);
+      await revokeActiveSession('s2');
+      const idData = await listAuthIdentities();
+      expect(idData.identities[0].provider).toBe('PASSWORD');
+
+      sessionStorage.setItem(
+        PENDING_SIGN_IN_KEY,
+        JSON.stringify({ state: 'link-state', nonce: 'link-nonce', expiresAt: Date.now() + 60000 })
+      );
+      await linkGoogleAccount({ idToken: 'google-id-token-payload', state: 'link-state' });
+      const linkCall = fetchMock.mock.calls.find(([url]) => url.endsWith('/api/auth/google/link'));
+      expect(JSON.parse(linkCall[1].body)).toEqual({ idToken: 'google-id-token-payload', state: 'link-nonce' });
     });
   });
 });
