@@ -72,7 +72,7 @@ export default function HeroRunnerSection({
       aria-labelledby="hero-title"
       style={{
         position: 'relative',
-        height: '205vh',
+        height: isMobile ? '170vh' : '185vh',
         background: '#050705',
         color: '#ffffff',
         padding: 0,
@@ -87,6 +87,7 @@ export default function HeroRunnerSection({
           position: 'sticky',
           top: 0,
           height: '100vh',
+          minHeight: 560,
           width: '100%',
           overflow: 'hidden',
           background:

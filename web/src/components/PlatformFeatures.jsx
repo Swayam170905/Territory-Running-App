@@ -8,56 +8,73 @@ const PILLARS = [
     name: 'GPS Running',
     tag: 'LIVE TELEMETRY',
     metric: '1s FIX',
-    metricLabel: 'ROUTE CADENCE',
-    preview: '4:18 /km · 5.42 km · Elevation +64 m',
-    desc: 'Foreground GPS tracking with continuous distance, live pace, splits and exact terrain path geometry.',
+    preview: '4:18 /km · 5.42 km · +64 m',
+    desc: 'Continuous 1s route tracking with live pace, splits and altitude.',
   },
   {
     code: '02',
     name: 'Territory Conquest',
-    tag: 'H3-RES11 GRID',
-    metric: '~50m HEX',
-    metricLabel: 'CELL OWNERSHIP',
-    preview: '15 Hexes Claimed · 4h Cooldown Shield',
-    desc: 'Every valid run illuminates hexagonal zones in real time and locks ownership until rival cooldowns expire.',
+    tag: 'H3-RES11',
+    metric: '~50M HEX',
+    preview: '15 Hexes Claimed · 4h Shield',
+    desc: 'Claim hexagonal turf cells in real time until rival cooldowns expire.',
   },
   {
     code: '03',
     name: 'Activities',
-    tag: 'RUN HISTORY',
+    tag: 'RUN LOGS',
     metric: '100% SYNC',
-    metricLabel: 'ROUTE REPLAY',
-    preview: 'Last Run · +8 Captured · Verified GPS',
-    desc: 'Inspect past runs, split telemetry, captured hex polygons and verified pace logs in one feed.',
+    preview: 'Last Run · +8 Captured · Verified',
+    desc: 'Inspect route replays, pace splits and captured hex ownership.',
   },
   {
     code: '04',
     name: 'Communities',
     tag: 'SQUAD OPS',
     metric: 'TEAM ZONES',
-    metricLabel: 'CREW DEFENSE',
-    preview: 'Apex Pacers · 312 Sector Hexes Held',
-    desc: 'Build local running squads, coordinate turf defense runs and expand shared team territory.',
+    preview: 'Apex Pacers · 312 Hexes Held',
+    desc: 'Form local running crews to coordinate sector runs and shared defense.',
   },
   {
     code: '05',
     name: 'Challenges',
     tag: 'SECTOR BLITZ',
     metric: 'SEASONS',
-    metricLabel: 'LIVE GOALS',
-    preview: '7-Day Capture Streak · 4 / 5 Goals Cleared',
-    desc: 'Enter distance sprints, capture streaks and seasonal turf campaigns built for competitive runners.',
+    preview: '7-Day Streak · 4 / 5 Cleared',
+    desc: 'Compete in seasonal distance sprints and capture-streak objectives.',
   },
   {
     code: '06',
     name: 'Leaderboards',
-    tag: 'CITY RANKING',
+    tag: 'RANKINGS',
     metric: 'TOP 100',
-    metricLabel: 'SEASON SCORE',
-    preview: '#03 Metro Rank · 1,420 Defended Points',
-    desc: 'Climb neighborhood and citywide rankings by defended hexes, capture velocity and run consistency.',
+    preview: '#03 Metro Rank · 1,420 Pts',
+    desc: 'Climb citywide tables by defended cells and conquest consistency.',
   },
 ];
+
+function PillarIcon({ code, active }) {
+  const stroke = active ? '#B6FF00' : '#9CA3AF';
+  const paths = {
+    '01': 'M4 17l5-5 4 3 7-8M16 7h4v4',
+    '02': 'M12 3l7.5 4.3v8.6L12 20.2l-7.5-4.3V7.3L12 3z',
+    '03': 'M4 15h3l2.5-6 3.5 9 2.5-5H20',
+    '04': 'M12 3l7 3v5c0 4.5-3 7.8-7 9-4-1.2-7-4.5-7-9V6l7-3z',
+    '05': 'M12 4a8 8 0 1 0 8 8M12 8a4 4 0 1 0 4 4M15 5l4-1-1 4',
+    '06': 'M5 17h14M6 14l2-7 4 4 4-4 2 7',
+  };
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d={paths[code]}
+        stroke={stroke}
+        strokeWidth="1.9"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
 
 export default function PlatformFeatures({ onExplore }) {
   const animate = usePresentationMotion();
@@ -71,7 +88,7 @@ export default function PlatformFeatures({ onExplore }) {
       style={{
         background: '#050705',
         color: '#FFFFFF',
-        paddingBlock: 'clamp(72px, 9vw, 116px)',
+        paddingBlock: 'clamp(64px, 8vw, 104px)',
         borderTop: '1px solid #162017',
       }}
     >
@@ -97,7 +114,7 @@ export default function PlatformFeatures({ onExplore }) {
                 color: '#B6FF00',
                 fontSize: 12,
                 letterSpacing: '0.16em',
-                marginBottom: 12,
+                marginBottom: 10,
               }}
             >
               04 &nbsp; PLATFORM ECOSYSTEM
@@ -110,7 +127,7 @@ export default function PlatformFeatures({ onExplore }) {
               viewport={{ once: true, amount: 0.05 }}
               transition={{ duration: 0.5 }}
               style={{
-                fontSize: 'clamp(38px, 5vw, 66px)',
+                fontSize: 'clamp(36px, 4.8vw, 62px)',
                 lineHeight: 0.94,
                 color: '#FFFFFF',
                 margin: 0,
@@ -126,59 +143,31 @@ export default function PlatformFeatures({ onExplore }) {
             className="font-mono"
             style={{
               display: 'flex',
-              gap: 22,
-              padding: '14px 20px',
+              flexDirection: 'column',
+              gap: 4,
+              padding: '12px 16px',
               borderRadius: 10,
-              background: '#0A100B',
-              border: '1px solid #1E2C1F',
+              background: 'linear-gradient(135deg, rgba(182, 255, 0, 0.08) 0%, #0A100B 72%)',
+              border: '1px solid rgba(182, 255, 0, 0.25)',
+              minWidth: 260,
             }}
           >
-            <div>
-              <div style={{ fontSize: 10, color: '#9CA3AF', letterSpacing: '0.12em' }}>HEX GRID</div>
-              <div style={{ fontSize: 22, fontWeight: 800, color: '#B6FF00' }}>RES-11</div>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, fontSize: 10, letterSpacing: '0.14em', color: '#B6FF00' }}>
+              <span>MODULE {active.code} // {active.name.toUpperCase()}</span>
+              <span style={{ color: '#9CA3AF' }}>06 MODULES</span>
             </div>
-            <div style={{ width: 1, background: '#1E2C1F' }} />
-            <div>
-              <div style={{ fontSize: 10, color: '#9CA3AF', letterSpacing: '0.12em' }}>CELL SPAN</div>
-              <div style={{ fontSize: 22, fontWeight: 800, color: '#FFFFFF' }}>~50 M</div>
-            </div>
-            <div style={{ width: 1, background: '#1E2C1F' }} />
-            <div>
-              <div style={{ fontSize: 10, color: '#9CA3AF', letterSpacing: '0.12em' }}>MODULES</div>
-              <div style={{ fontSize: 22, fontWeight: 800, color: '#FFFFFF' }}>06</div>
+            <div style={{ fontSize: 13, fontWeight: 700, color: '#FFFFFF' }}>
+              {active.preview}
             </div>
           </div>
         </div>
 
-        {/* Live Interactive Module Telemetry Readout Bar */}
-        <div
-          className="font-mono"
-          style={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 12,
-            padding: '12px 18px',
-            marginBottom: 24,
-            borderRadius: 8,
-            background: 'linear-gradient(90deg, rgba(182, 255, 0, 0.12) 0%, #0A100B 65%)',
-            border: '1px solid rgba(182, 255, 0, 0.3)',
-            fontSize: 12,
-          }}
-        >
-          <span style={{ color: '#B6FF00', fontWeight: 700, letterSpacing: '0.12em' }}>
-            ACTIVE MODULE // {active.name.toUpperCase()}
-          </span>
-          <span style={{ color: '#FFFFFF' }}>{active.preview}</span>
-        </div>
-
-        {/* 6 Interactive 3D-Hover Cards */}
+        {/* Clean Responsive 3x2 / 2x3 / 1x6 Grid */}
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
-            gap: 18,
+            gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
+            gap: 20,
           }}
         >
           {PILLARS.map((item, idx) => {
@@ -186,52 +175,94 @@ export default function PlatformFeatures({ onExplore }) {
             return (
               <m.article
                 key={item.code}
-                initial={!animate ? false : { opacity: 0, y: 18 }}
+                initial={!animate ? false : { opacity: 0, y: 16 }}
                 whileInView={!animate ? undefined : { opacity: 1, y: 0 }}
                 viewport={{ once: true, amount: 0.05 }}
-                transition={{ duration: 0.42, delay: idx * 0.05 }}
+                transition={{ duration: 0.38, delay: idx * 0.04 }}
                 onMouseEnter={() => setSelectedIdx(idx)}
+                onFocus={() => setSelectedIdx(idx)}
                 onClick={() => onExplore?.()}
                 style={{
                   position: 'relative',
-                  padding: '24px 22px',
+                  padding: '24px 24px 20px',
                   borderRadius: 12,
                   background: isActive
-                    ? 'linear-gradient(155deg, rgba(182, 255, 0, 0.11) 0%, #0A100B 62%)'
+                    ? 'linear-gradient(155deg, rgba(182, 255, 0, 0.09) 0%, #0A100B 68%)'
                     : '#0A100B',
-                  border: isActive ? '1px solid #B6FF00' : '1px solid #1B271C',
-                  transform: isActive ? 'perspective(900px) translateY(-4px) rotateX(1.5deg)' : 'none',
+                  border: isActive ? '1px solid rgba(182, 255, 0, 0.85)' : '1px solid #1B271C',
+                  transform: isActive ? 'translateY(-3px)' : 'none',
                   boxShadow: isActive
-                    ? '0 18px 40px rgba(0, 0, 0, 0.65), 0 0 24px rgba(182, 255, 0, 0.16)'
-                    : '0 10px 28px rgba(0, 0, 0, 0.45)',
-                  transition: 'all 220ms ease',
+                    ? '0 16px 34px rgba(0, 0, 0, 0.6), 0 0 22px rgba(182, 255, 0, 0.14)'
+                    : '0 8px 22px rgba(0, 0, 0, 0.36)',
+                  transition: 'transform 180ms ease, border-color 180ms ease, box-shadow 180ms ease, background 180ms ease',
                   cursor: 'pointer',
                   display: 'flex',
                   flexDirection: 'column',
                   justifyContent: 'space-between',
-                  gap: 16,
+                  gap: 18,
                 }}
               >
                 <div>
                   <div
-                    className="font-mono"
                     style={{
                       display: 'flex',
                       justifyContent: 'space-between',
                       alignItems: 'center',
-                      fontSize: 11,
-                      letterSpacing: '0.14em',
-                      color: '#B6FF00',
-                      marginBottom: 14,
+                      marginBottom: 16,
                     }}
                   >
-                    <span>{item.code} // {item.tag}</span>
-                    <span style={{ color: '#9CA3AF' }}>{item.metric}</span>
+                    <span
+                      style={{
+                        width: 38,
+                        height: 38,
+                        borderRadius: 8,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        background: isActive ? 'rgba(182, 255, 0, 0.14)' : '#050705',
+                        border: isActive ? '1px solid rgba(182, 255, 0, 0.5)' : '1px solid #1E2C1F',
+                      }}
+                    >
+                      <PillarIcon code={item.code} active={isActive} />
+                    </span>
+
+                    <span
+                      className="font-mono"
+                      style={{
+                        fontSize: 10,
+                        fontWeight: 700,
+                        letterSpacing: '0.14em',
+                        padding: '4px 9px',
+                        borderRadius: 4,
+                        background: isActive ? 'rgba(182, 255, 0, 0.12)' : '#050705',
+                        border: isActive ? '1px solid rgba(182, 255, 0, 0.36)' : '1px solid #1B271C',
+                        color: isActive ? '#B6FF00' : '#9CA3AF',
+                      }}
+                    >
+                      {item.code} · {item.metric}
+                    </span>
                   </div>
-                  <h3 className="font-heading" style={{ fontSize: 26, color: '#FFFFFF', margin: 0 }}>
+
+                  <h3
+                    className="font-heading"
+                    style={{
+                      fontSize: 24,
+                      lineHeight: 1.05,
+                      color: '#FFFFFF',
+                      margin: 0,
+                    }}
+                  >
                     {item.name}
                   </h3>
-                  <p style={{ marginTop: 10, marginBottom: 0, fontSize: 14, lineHeight: 1.5, color: '#9CA3AF' }}>
+                  <p
+                    style={{
+                      marginTop: 8,
+                      marginBottom: 0,
+                      fontSize: 14,
+                      lineHeight: 1.5,
+                      color: '#9CA3AF',
+                    }}
+                  >
                     {item.desc}
                   </p>
                 </div>
@@ -243,13 +274,13 @@ export default function PlatformFeatures({ onExplore }) {
                     alignItems: 'center',
                     justifyContent: 'space-between',
                     paddingTop: 12,
-                    borderTop: '1px solid #182319',
+                    borderTop: '1px solid #162017',
                     fontSize: 11,
-                    letterSpacing: '0.12em',
-                    color: isActive ? '#B6FF00' : '#9CA3AF',
+                    letterSpacing: '0.1em',
+                    color: isActive ? '#B6FF00' : '#6E7A70',
                   }}
                 >
-                  <span>{item.metricLabel}</span>
+                  <span>{item.tag}</span>
                   <span aria-hidden="true">→</span>
                 </div>
               </m.article>

@@ -14,7 +14,6 @@ export default function HeroRunnerCanvas({
   const isVisibleRef = useRef(true);
   const tabVisibleRef = useRef(typeof document === 'undefined' ? true : !document.hidden);
   const [webglReady, setWebglReady] = useState(true);
-  const [modelLoaded, setModelLoaded] = useState(false);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -60,9 +59,6 @@ export default function HeroRunnerCanvas({
     const initMobile = mobileCheck();
     sceneApi = buildHeroRunnerScene(renderer, {
       isMobile: initMobile,
-      onModelLoaded: () => {
-        if (!disposed) setModelLoaded(true);
-      },
     });
     sceneApi.resize(
       container.clientWidth || window.innerWidth || 1280,
@@ -174,8 +170,6 @@ export default function HeroRunnerCanvas({
           width: '100%',
           height: '100%',
           display: 'block',
-          opacity: modelLoaded ? 1 : 0.65,
-          transition: 'opacity 320ms ease',
         }}
       />
     </div>

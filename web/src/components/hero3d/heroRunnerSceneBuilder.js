@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 const SQRT3 = Math.sqrt(3);
 const HEX_RADIUS = 0.62;
@@ -14,7 +15,11 @@ function smoothstep(edge0, edge1, x) {
   return t * t * (3 - 2 * t);
 }
 
-function createHeroEnvironment(renderer) {
+/**
+ * Generates an interactive studio environment cubemap for subtle dark green &
+ * lime reflections without external HDR dependencies.
+ */
+export function createHeroEnvironment(renderer) {
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envScene = new THREE.Scene();
   envScene.background = new THREE.Color(0x050705);
@@ -37,11 +42,197 @@ function createHeroEnvironment(renderer) {
 
   const envMap = pmrem.fromScene(envScene, 0.04);
   pmrem.dispose();
-  limeRim.geometry.dispose();
-  limeRim.material.dispose();
-  lowBounce.geometry.dispose();
-  lowBounce.material.dispose();
+  [limeRim, lowBounce].forEach((m) => {
+    m.geometry.dispose();
+    m.material.dispose();
+  });
   return envMap;
+}
+
+/**
+ * Shared photorealistic curved studio plane with black-edge key dissolution,
+ * subtle neon-lime rim luminescence, and volumetric floor aura.
+ * Used for both Landing Page and Auth Page photographic WebGL stages when a
+ * custom rigged .glb character is not supplied.
+ */
+export function createStudioSpriteStage(
+  track,
+  {
+    textureUrl,
+    width = 4.15,
+    height = 2.34,
+    centerY = 1.15,
+    ellipseScale = [1.02, 1.12],
+    onReady,
+  }
+) {
+  const group = new THREE.Group();
+
+  const planeGeo = new THREE.PlaneGeometry(width, height, 24, 16);
+  const pos = planeGeo.attributes.position;
+  const halfW = Math.max(0.5, width * 0.5);
+  const halfH = Math.max(0.5, height * 0.5);
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const curveZ =
+      -0.12 * (x / halfW) * (x / halfW) + 0.04 * (1 - (y / halfH) * (y / halfH));
+    pos.setZ(i, curveZ);
+  }
+  planeGeo.computeVertexNormals();
+
+  const uniforms = {
+    uMap: { value: null },
+    uTime: { value: 0 },
+    uEnergy: { value: 0 },
+    uLoaded: { value: 0 },
+    uDim: { value: 1 },
+    uEllipse: { value: new THREE.Vector2(ellipseScale[0], ellipseScale[1]) },
+  };
+
+  const sprinterMat = new THREE.ShaderMaterial({
+    uniforms,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    vertexShader: `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform sampler2D uMap;
+      uniform float uTime;
+      uniform float uEnergy;
+      uniform float uLoaded;
+      uniform float uDim;
+      uniform vec2 uEllipse;
+      varying vec2 vUv;
+
+      void main() {
+        if (uLoaded < 0.5) discard;
+        vec4 tex = texture2D(uMap, vUv);
+
+        vec2 centered = (vUv - vec2(0.5, 0.5)) * uEllipse;
+        float dist = length(centered);
+        float innerHold = 1.0 - smoothstep(0.24, 0.45, dist);
+        float edgeMask = 1.0 - smoothstep(0.36, 0.51, dist);
+
+        float peak = max(tex.r, max(tex.g, tex.b));
+        float blackKey = smoothstep(0.012, 0.055, peak);
+        float alpha = clamp(mix(blackKey, 1.0, innerHold * 0.92), 0.0, 1.0) * edgeMask;
+
+        if (alpha < 0.02) discard;
+
+        float greenRim = clamp(tex.g - tex.r * 0.55, 0.0, 1.0);
+        vec3 col = tex.rgb * uDim + vec3(0.714, 1.0, 0.0) * greenRim * (0.14 + 0.28 * uEnergy + 0.05 * sin(uTime * 2.2));
+
+        gl_FragColor = vec4(col, alpha);
+      }
+    `,
+  });
+
+  const mesh = new THREE.Mesh(planeGeo, sprinterMat);
+  mesh.position.set(0, centerY, 0);
+  group.add(mesh);
+  track(planeGeo, sprinterMat);
+
+  // Subtle volumetric #B6FF00 studio halo behind figure
+  const auraCanvas = document.createElement('canvas');
+  auraCanvas.width = 256;
+  auraCanvas.height = 256;
+  const ctx = auraCanvas.getContext('2d');
+  if (ctx) {
+    const grad = ctx.createRadialGradient(128, 128, 12, 128, 128, 124);
+    grad.addColorStop(0, 'rgba(182, 255, 0, 0.30)');
+    grad.addColorStop(0.45, 'rgba(105, 165, 0, 0.10)');
+    grad.addColorStop(1, 'rgba(5, 7, 5, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 256, 256);
+  }
+  const auraTex = new THREE.CanvasTexture(auraCanvas);
+  const auraGeo = new THREE.PlaneGeometry(width * 1.08, height * 1.25);
+  const auraMat = new THREE.MeshBasicMaterial({
+    map: auraTex,
+    transparent: true,
+    opacity: 0.68,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const auraMesh = new THREE.Mesh(auraGeo, auraMat);
+  auraMesh.position.set(-0.15, centerY + 0.05, -0.45);
+  group.add(auraMesh);
+  track(auraGeo, auraMat);
+  track(auraTex, null);
+
+  // Grounded foot contact halo
+  const footAuraGeo = new THREE.RingGeometry(0.18, 0.72, 32);
+  footAuraGeo.rotateX(-Math.PI / 2);
+  const footAuraMat = new THREE.MeshBasicMaterial({
+    color: 0xb6ff00,
+    transparent: true,
+    opacity: 0.2,
+    side: THREE.DoubleSide,
+  });
+  const footAura = new THREE.Mesh(footAuraGeo, footAuraMat);
+  footAura.position.set(0.02, 0.02, 0);
+  footAura.scale.set(1.4, 1, 0.72);
+  group.add(footAura);
+  track(footAuraGeo, footAuraMat);
+
+  let disposed = false;
+  const texLoader = new THREE.TextureLoader();
+  texLoader.load(
+    textureUrl,
+    (texture) => {
+      if (disposed) {
+        texture.dispose();
+        return;
+      }
+      texture.colorSpace = THREE.SRGBColorSpace;
+      uniforms.uMap.value = texture;
+      uniforms.uLoaded.value = 1;
+      track(texture, null);
+      onReady?.();
+    },
+    undefined,
+    () => {
+      onReady?.();
+    }
+  );
+
+  return {
+    group,
+    mesh,
+    auraMat,
+    footAuraMat,
+    uniforms,
+    dispose: () => {
+      disposed = true;
+    },
+  };
+}
+
+/**
+ * Optional rigged GLB loader hook for genuine skeletal athletes when an
+ * external Mixamo / Ready Player Me .glb is placed under web/public/assets/.
+ */
+export function loadOptionalRiggedGlb(url, { onLoaded, onError } = {}) {
+  const loader = new GLTFLoader();
+  loader.load(
+    url,
+    (gltf) => {
+      const mixer = new THREE.AnimationMixer(gltf.scene);
+      const clips = gltf.animations || [];
+      onLoaded?.({ scene: gltf.scene, mixer, clips });
+    },
+    undefined,
+    (err) => {
+      onError?.(err);
+    }
+  );
 }
 
 function buildEmergingTerrain(track) {
@@ -178,8 +369,7 @@ function buildGpsTrail(track) {
     roughness: 0.15,
     metalness: 0.1,
   });
-  const coreMesh = new THREE.Mesh(coreGeo, coreMat);
-  group.add(coreMesh);
+  group.add(new THREE.Mesh(coreGeo, coreMat));
   track(coreGeo, coreMat);
 
   const glowGeo = new THREE.TubeGeometry(curve, tubularSegments, 0.095, radialSegments, false);
@@ -190,8 +380,7 @@ function buildGpsTrail(track) {
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });
-  const glowMesh = new THREE.Mesh(glowGeo, glowMat);
-  group.add(glowMesh);
+  group.add(new THREE.Mesh(glowGeo, glowMat));
   track(glowGeo, glowMat);
 
   const totalIndices = coreGeo.index ? coreGeo.index.count : 0;
@@ -208,10 +397,10 @@ function buildAtmosphericParticles(isMobile, track) {
   const hexMat = new THREE.MeshBasicMaterial({
     color: 0xb6ff00,
     transparent: true,
-    opacity: 0.44,
+    opacity: 0.42,
     side: THREE.DoubleSide,
   });
-  const count = isMobile ? 28 : 56;
+  const count = isMobile ? 28 : 54;
   const hexes = new THREE.InstancedMesh(hexGeo, hexMat, count);
   const seeds = [];
   const dummy = new THREE.Object3D();
@@ -220,7 +409,6 @@ function buildAtmosphericParticles(isMobile, track) {
     const s = {
       x: (Math.sin(i * 19.7) * 0.5 + 0.5) * 14 - 5,
       y: (Math.cos(i * 7.3) * 0.5 + 0.5) * 3.6 + 0.25,
-      // Split particles cleanly behind AND in front of the z=0 athlete plane for 3D depth
       z: i % 3 === 0 ? 0.65 + (i % 4) * 0.28 : -0.65 - (i % 5) * 0.65,
       speed: 0.35 + (i % 5) * 0.12,
       scale: 0.58 + (i % 4) * 0.32,
@@ -245,8 +433,7 @@ function buildAtmosphericParticles(isMobile, track) {
     transparent: true,
     opacity: 0,
   });
-  const streaks = new THREE.LineSegments(streakGeo, streakMat);
-  group.add(streaks);
+  group.add(new THREE.LineSegments(streakGeo, streakMat));
   track(streakGeo, streakMat);
 
   return {
@@ -261,151 +448,11 @@ function buildAtmosphericParticles(isMobile, track) {
   };
 }
 
-/**
- * Builds the elite sprinter depth stage using the user's supplied sprinter
- * photograph inside a subtly curved 3D WebGL mesh with custom black-edge
- * dissolution, volumetric #B6FF00 rim halo, and grounded foot shadow aura.
- */
-function buildEliteSprinterStage(track, onReady) {
-  const group = new THREE.Group();
-
-  // Subtle curved 3D surface so camera parallax & perspective feel dimensional
-  const planeGeo = new THREE.PlaneGeometry(4.15, 2.34, 24, 14);
-  const pos = planeGeo.attributes.position;
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i);
-    const y = pos.getY(i);
-    const curveZ = -0.14 * (x / 2.1) * (x / 2.1) + 0.04 * (1 - (y / 1.2) * (y / 1.2));
-    pos.setZ(i, curveZ);
-  }
-  planeGeo.computeVertexNormals();
-
-  const uniforms = {
-    uMap: { value: null },
-    uTime: { value: 0 },
-    uEnergy: { value: 0 },
-    uLoaded: { value: 0 },
-  };
-
-  const sprinterMat = new THREE.ShaderMaterial({
-    uniforms,
-    transparent: true,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-    vertexShader: `
-      varying vec2 vUv;
-      void main() {
-        vUv = uv;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }
-    `,
-    fragmentShader: `
-      uniform sampler2D uMap;
-      uniform float uTime;
-      uniform float uEnergy;
-      uniform float uLoaded;
-      varying vec2 vUv;
-
-      void main() {
-        if (uLoaded < 0.5) discard;
-        vec4 tex = texture2D(uMap, vUv);
-
-        // Smooth elliptical framing around the sprinter so outer pure black studio edges
-        // dissolve cleanly into the 3D WebGL space without touching black sportswear inside.
-        vec2 centered = (vUv - vec2(0.49, 0.49)) * vec2(1.02, 1.12);
-        float dist = length(centered);
-        float innerHold = 1.0 - smoothstep(0.24, 0.46, dist);
-        float edgeMask = 1.0 - smoothstep(0.36, 0.52, dist);
-
-        float peak = max(tex.r, max(tex.g, tex.b));
-        float blackKey = smoothstep(0.012, 0.055, peak);
-        float alpha = clamp(mix(blackKey, 1.0, innerHold * 0.92), 0.0, 1.0) * edgeMask;
-
-        if (alpha < 0.02) discard;
-
-        // Subtle #B6FF00 kinetic rim boost matching brand studio lighting
-        float greenRim = clamp(tex.g - tex.r * 0.55, 0.0, 1.0);
-        vec3 col = tex.rgb + vec3(0.714, 1.0, 0.0) * greenRim * (0.16 + 0.28 * uEnergy + 0.06 * sin(uTime * 2.5));
-
-        gl_FragColor = vec4(col, alpha);
-      }
-    `,
-  });
-
-  const sprinterMesh = new THREE.Mesh(planeGeo, sprinterMat);
-  sprinterMesh.position.set(0, 1.15, 0);
-  group.add(sprinterMesh);
-  track(planeGeo, sprinterMat);
-
-  // Volumetric neon-lime aura plane behind the sprinter for true depth layering
-  const auraCanvas = document.createElement('canvas');
-  auraCanvas.width = 256;
-  auraCanvas.height = 256;
-  const ctx = auraCanvas.getContext('2d');
-  if (ctx) {
-    const grad = ctx.createRadialGradient(128, 128, 12, 128, 128, 124);
-    grad.addColorStop(0, 'rgba(182, 255, 0, 0.34)');
-    grad.addColorStop(0.45, 'rgba(105, 165, 0, 0.12)');
-    grad.addColorStop(1, 'rgba(5, 7, 5, 0)');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, 256, 256);
-  }
-  const auraTex = new THREE.CanvasTexture(auraCanvas);
-  const auraGeo = new THREE.PlaneGeometry(4.4, 3.1);
-  const auraMat = new THREE.MeshBasicMaterial({
-    map: auraTex,
-    transparent: true,
-    opacity: 0.72,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-  });
-  const auraMesh = new THREE.Mesh(auraGeo, auraMat);
-  auraMesh.position.set(-0.2, 1.18, -0.45);
-  group.add(auraMesh);
-  track(auraGeo, auraMat);
-  track(auraTex, null);
-
-  // Grounded contact neon-lime sprint shadow halo under feet
-  const footAuraGeo = new THREE.RingGeometry(0.18, 0.72, 32);
-  footAuraGeo.rotateX(-Math.PI / 2);
-  const footAuraMat = new THREE.MeshBasicMaterial({
-    color: 0xb6ff00,
-    transparent: true,
-    opacity: 0.22,
-    side: THREE.DoubleSide,
-  });
-  const footAura = new THREE.Mesh(footAuraGeo, footAuraMat);
-  footAura.position.set(0.05, 0.02, 0);
-  footAura.scale.set(1.45, 1, 0.7);
-  group.add(footAura);
-  track(footAuraGeo, footAuraMat);
-
-  const texLoader = new THREE.TextureLoader();
-  texLoader.load(
-    '/assets/elite-sprinter.jpg',
-    (texture) => {
-      texture.colorSpace = THREE.SRGBColorSpace;
-      uniforms.uMap.value = texture;
-      uniforms.uLoaded.value = 1;
-      track(texture, null);
-      onReady?.();
-    },
-    undefined,
-    () => {
-      onReady?.();
-    }
-  );
-
-  return { group, sprinterMesh, auraMat, footAuraMat, uniforms };
-}
-
 export function computeHeroSequence(rawProgress) {
   const p = clamp(rawProgress, 0, 1);
 
   const runBlend = smoothstep(0.05, 0.24, p);
-  // Subtle perspective turn as camera tracks from 3/4 stance to profile sprint
   const runnerYaw = THREE.MathUtils.lerp(-0.18, 0.04, smoothstep(0.05, 0.35, p));
-  // Sprinter surges cleanly LEFT -> RIGHT as visitor scrolls down
   const runMove = smoothstep(0.08, 0.94, p);
   const runnerX = THREE.MathUtils.lerp(RUN_START_X, RUN_END_X, runMove);
   const runnerZ = Math.sin(runMove * Math.PI * 1.4) * 0.22;
@@ -464,24 +511,53 @@ export function buildHeroRunnerScene(renderer, { isMobile = false, onModelLoaded
   runnerAnchor.position.set(RUN_START_X, 0, 0);
   scene.add(runnerAnchor);
 
-  const sprinterStage = buildEliteSprinterStage(track, onModelLoaded);
+  // Photorealistic curved-depth WebGL sprinter fallback (zero primitive robot geometry).
+  // When an external Mixamo/RPM /assets/athlete-running.glb is added later, pass it to
+  // attachRunningGlb() to swap seamlessly to skeletal AnimationMixer playback.
+  const sprinterStage = createStudioSpriteStage(track, {
+    textureUrl: '/assets/elite-sprinter.jpg',
+    width: 4.15,
+    height: 2.34,
+    centerY: 1.15,
+    ellipseScale: [1.02, 1.12],
+    onReady: onModelLoaded,
+  });
   runnerAnchor.add(sprinterStage.group);
 
-  function update(progress, elapsed, _dt, { reducedMotion = false, mobile = false, pointerX = 0, pointerY = 0 } = {}) {
+  let glbState = null;
+
+  function attachRunningGlb(url) {
+    loadOptionalRiggedGlb(url, {
+      onLoaded: ({ scene: glbScene, mixer, clips }) => {
+        sprinterStage.group.visible = false;
+        const clip = clips.find((c) => /run|sprint/i.test(c.name)) || clips[0];
+        const action = clip ? mixer.clipAction(clip) : null;
+        action?.play();
+        glbScene.rotation.y = Math.PI / 2;
+        runnerAnchor.add(glbScene);
+        glbState = { mixer, scene: glbScene };
+      },
+    });
+  }
+
+  function update(progress, elapsed, dt = 0.016, { reducedMotion = false, mobile = false, pointerX = 0, pointerY = 0 } = {}) {
     const s = computeHeroSequence(progress);
 
-    // Subtle athletic stride lift synced to scroll progress (never mechanical spinning)
+    if (glbState?.mixer && !reducedMotion) {
+      glbState.mixer.update(dt * (0.65 + s.runBlend * 0.7));
+    }
+
     const strideBob = reducedMotion ? 0 : Math.abs(Math.sin(s.runMove * Math.PI * 6 + elapsed * 1.4)) * 0.065;
-    runnerAnchor.position.set(s.runnerX, strideBob, s.runnerZ);
+    runnerAnchor.position.set(s.runnerX, glbState ? 0 : strideBob, s.runnerZ);
     runnerAnchor.rotation.y = s.runnerYaw + (reducedMotion ? 0 : pointerX * 0.08);
-    sprinterStage.sprinterMesh.rotation.x = reducedMotion ? 0 : pointerY * 0.04;
+    sprinterStage.mesh.rotation.x = reducedMotion ? 0 : pointerY * 0.04;
 
     sprinterStage.uniforms.uTime.value = elapsed;
     sprinterStage.uniforms.uEnergy.value = s.runBlend;
     sprinterStage.auraMat.opacity = 0.56 + s.runBlend * 0.3;
     sprinterStage.footAuraMat.opacity = 0.18 + s.runBlend * 0.24;
 
-    // Illuminate hexagonal ground cells beneath the runner's sprint trajectory
+    // Illuminate hexagonal ground cells beneath the runner's trajectory
     hexLayer.cells.forEach((cell) => {
       const behind = cell.cx <= s.runnerX + 0.55 && cell.isLane;
       const dist = Math.hypot(cell.cx - s.runnerX, cell.cz - s.runnerZ);
@@ -502,7 +578,7 @@ export function buildHeroRunnerScene(renderer, { isMobile = false, onModelLoaded
       }
     });
 
-    // Progressive glowing GPS route ribbon behind the runner
+    // Progressive glowing GPS route ribbon
     const trailFraction = clamp(
       (s.runnerX - (RUN_START_X - 1.4)) / (RUN_END_X - RUN_START_X + 1.8),
       0.04,
@@ -512,12 +588,10 @@ export function buildHeroRunnerScene(renderer, { isMobile = false, onModelLoaded
     gpsTrail.coreGeo.setDrawRange(0, drawCount);
     gpsTrail.glowGeo.setDrawRange(0, drawCount);
 
-    // Terrain emergence & contour contrast
     terrain.group.position.y = THREE.MathUtils.lerp(-0.45, 0, s.terrainReveal);
     terrain.terrainMat.opacity = 0.4 + s.terrainReveal * 0.55;
     terrain.wireMat.opacity = 0.1 + s.terrainReveal * 0.24;
 
-    // Floating 3D hex particles in front & behind sprinter
     particles.seeds.forEach((seed, idx) => {
       const drift = reducedMotion ? 0 : Math.sin(elapsed * seed.speed + seed.phase) * 0.22;
       const rot = reducedMotion ? 0.4 : elapsed * seed.speed * 0.65;
@@ -529,7 +603,6 @@ export function buildHeroRunnerScene(renderer, { isMobile = false, onModelLoaded
     });
     particles.hexes.instanceMatrix.needsUpdate = true;
 
-    // Kinetic neon-lime light streaks trailing behind runner
     for (let i = 0; i < particles.streakCount; i++) {
       const y = 0.35 + ((i * 0.17) % 1.45);
       const z = ((i % 5) - 2) * 0.26;
@@ -547,9 +620,6 @@ export function buildHeroRunnerScene(renderer, { isMobile = false, onModelLoaded
     particles.streakGeo.attributes.position.needsUpdate = true;
     particles.streakMat.opacity = s.speedStreakAlpha * 0.68;
 
-    // Cinematic camera framing:
-    // Framed on the right of hero at scroll=0 so headline owns the left,
-    // then tracks smoothly across the sprint lane with gentle parallax.
     const orbitAngle = THREE.MathUtils.lerp(0.32, 0.08, smoothstep(0.05, 0.45, s.p));
     const camDist = mobile ? 5.65 : THREE.MathUtils.lerp(4.45, 5.25, smoothstep(0.05, 0.6, s.p));
     const camHeight = mobile ? 1.68 : THREE.MathUtils.lerp(1.36, 1.62, s.runBlend);
@@ -576,11 +646,12 @@ export function buildHeroRunnerScene(renderer, { isMobile = false, onModelLoaded
   }
 
   function dispose() {
+    sprinterStage.dispose();
     disposables.forEach((item) => {
       if (typeof item?.dispose === 'function') item.dispose();
     });
     envMap.dispose();
   }
 
-  return { scene, camera, update, resize, dispose };
+  return { scene, camera, update, resize, dispose, attachRunningGlb };
 }
