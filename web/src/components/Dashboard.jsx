@@ -772,7 +772,7 @@ export default function Dashboard({
                         cursor: releaseState.kind === 'loading' ? 'wait' : 'pointer',
                       }}
                     >
-                      {releaseState.kind === 'loading' ? 'Checking APK…' : 'Retry APK Download'}
+                      {releaseState.kind === 'loading' ? 'Checking APK…' : 'Download App'}
                     </button>
                   )}
                   <button

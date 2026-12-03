@@ -159,7 +159,7 @@ describe('Dashboard Component', () => {
     expect(screen.getByText(/UNLOCK LIVE RUNS ON THE MOBILE APP/i)).toBeInTheDocument();
     expect(screen.queryByText(/LIVE RUN & TERRITORY CONQUEST/i)).not.toBeInTheDocument();
 
-    const retryBtn = await screen.findByRole('button', { name: /Retry APK Download/i });
+    const retryBtn = await screen.findByRole('button', { name: /^Download App$/i });
     await userEvent.click(retryBtn);
     const downloadLink = await screen.findByRole('link', { name: /Download App \(v1\.0\.3\)/i });
     expect(downloadLink).toHaveAttribute('href', expect.stringContaining('/downloads/territory-run-1.0.3.apk'));

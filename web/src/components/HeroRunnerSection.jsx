@@ -226,39 +226,53 @@ export default function HeroRunnerSection({
             </m.p>
 
             {/* Primary & Secondary CTAs */}
-            <m.div
-              className="hero-cta-group"
-              initial={!animate ? false : { opacity: 0, y: 14 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.55, delay: 0.46 }}
-              style={{
-                display: 'flex',
-                flexWrap: 'wrap',
-                gap: 12,
-                marginTop: isMobile ? 16 : 26,
-              }}
-            >
-              <button
-                type="button"
-                className="hero-btn-primary"
-                onClick={() => onNavigate(isAuthenticated ? 'dashboard' : 'auth')}
-                style={{
-                  background: '#B6FF00',
-                  color: '#050705',
-                  border: '1px solid #B6FF00',
-                  padding: isMobile ? '12px 20px' : '14px 28px',
-                  fontSize: isMobile ? 13 : 15,
-                  fontWeight: 800,
-                  borderRadius: 6,
-                  boxShadow: '0 0 24px rgba(182, 255, 0, 0.35)',
-                }}
-              >
-                GET STARTED <span aria-hidden="true">→</span>
-              </button>
-              <div className="hero-download" ref={heroRef}>
-                <DownloadControl {...control} />
-              </div>
-            </m.div>
+            {(() => {
+              const ctaStyle = {
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 8,
+                height: isMobile ? 44 : 48,
+                minHeight: isMobile ? 44 : 48,
+                padding: isMobile ? '0 20px' : '0 26px',
+                background: '#B6FF00',
+                color: '#050705',
+                border: '1px solid #B6FF00',
+                fontSize: isMobile ? 13 : 15,
+                fontWeight: 800,
+                lineHeight: 1,
+                borderRadius: 6,
+                boxSizing: 'border-box',
+                boxShadow: '0 0 24px rgba(182, 255, 0, 0.35)',
+              };
+              return (
+                <m.div
+                  className="hero-cta-group"
+                  initial={!animate ? false : { opacity: 0, y: 14 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.55, delay: 0.46 }}
+                  style={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    alignItems: 'center',
+                    gap: 12,
+                    marginTop: isMobile ? 16 : 26,
+                  }}
+                >
+                  <button
+                    type="button"
+                    className="hero-btn-primary"
+                    onClick={() => onNavigate(isAuthenticated ? 'dashboard' : 'auth')}
+                    style={ctaStyle}
+                  >
+                    GET STARTED <span aria-hidden="true">→</span>
+                  </button>
+                  <div className="hero-download" ref={heroRef} style={{ marginTop: 0, minHeight: isMobile ? 44 : 48 }}>
+                    <DownloadControl {...control} buttonStyle={ctaStyle} />
+                  </div>
+                </m.div>
+              );
+            })()}
 
             {/* Live Scroll Telemetry Strip */}
             <div

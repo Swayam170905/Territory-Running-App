@@ -22,7 +22,6 @@ export default function DashboardMap({
 }) {
   const [fullscreen, setFullscreen] = useState(false);
   const [geoStatus, setGeoStatus] = useState('detecting'); // 'detecting' | 'granted' | 'denied' | 'unavailable' | 'timeout'
-  const [geoError, setGeoError] = useState(null);
   const [userLocation, setUserLocation] = useState(null);
 
   // Optional Google Maps API key from environment
@@ -36,11 +35,9 @@ export default function DashboardMap({
    */
   const requestUserLocation = useCallback(() => {
     setGeoStatus('detecting');
-    setGeoError(null);
 
     if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
       setGeoStatus('unavailable');
-      setGeoError('Browser does not support geolocation.');
       return;
     }
 
@@ -57,13 +54,10 @@ export default function DashboardMap({
       (err) => {
         if (err.code === 1) {
           setGeoStatus('denied');
-          setGeoError('Location permission denied. Click to retry.');
         } else if (err.code === 3) {
           setGeoStatus('timeout');
-          setGeoError('Location request timed out. Click to retry.');
         } else {
           setGeoStatus('unavailable');
-          setGeoError('Location fix unavailable. Click to retry.');
         }
       },
       {
@@ -157,6 +151,22 @@ export default function DashboardMap({
             <span>{activeLocationTitle}</span>
           </button>
 
+          {/* Optional GPS refresh trigger when browser location wasn't granted */}
+          {(geoStatus === 'denied' || geoStatus === 'unavailable' || geoStatus === 'timeout') && (
+            <button
+              type="button"
+              className="map-action-btn"
+              onClick={requestUserLocation}
+              aria-label="Use Live GPS"
+              title="Use live browser GPS"
+            >
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2">
+                <circle cx="12" cy="12" r="3" />
+                <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
+              </svg>
+            </button>
+          )}
+
           {/* Fullscreen Expand/Collapse */}
           <button
             type="button"
@@ -171,16 +181,6 @@ export default function DashboardMap({
           </button>
         </div>
       </div>
-
-      {/* Small Non-Blocking Geolocation Notification Banner */}
-      {(geoStatus === 'denied' || geoStatus === 'unavailable' || geoStatus === 'timeout') && (
-        <div className="map-geo-alert warning">
-          <span>⚠️ {geoError}</span>
-          <button type="button" className="btn-map-retry" onClick={requestUserLocation}>
-            Retry Geolocation
-          </button>
-        </div>
-      )}
 
       {/* Map Viewport Area: 100% Full-Bleed Container */}
       <div className="dashboard-map-canvas-container full-bleed">

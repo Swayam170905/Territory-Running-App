@@ -55,7 +55,7 @@ describe('DashboardMap Component', () => {
     expect(screen.getByText(/Rival Territory/i)).toBeInTheDocument();
   });
 
-  it('displays sensible fallback and non-blocking retry button when location permission is denied', () => {
+  it('falls back cleanly to default sector map without blocking alert banners when location permission is denied', () => {
     render(<DashboardMap theme="dark" />);
 
     act(() => {
@@ -65,12 +65,12 @@ describe('DashboardMap Component', () => {
       });
     });
 
-    expect(screen.getByText(/Location permission denied/i)).toBeInTheDocument();
-    const retryBtn = screen.getByRole('button', { name: /Retry Geolocation/i });
-    expect(retryBtn).toBeInTheDocument();
+    expect(screen.queryByText(/Location permission denied/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Retry Geolocation/i })).not.toBeInTheDocument();
+    const gpsBtn = screen.getByRole('button', { name: /Use Live GPS/i });
+    expect(gpsBtn).toBeInTheDocument();
 
-    // Click retry
-    fireEvent.click(retryBtn);
+    fireEvent.click(gpsBtn);
     expect(navigator.geolocation.getCurrentPosition).toHaveBeenCalledTimes(2);
   });
 
